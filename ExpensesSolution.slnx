@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ExpensesModule/ExpensesModule.csproj" />
+  <Project Path="ReportsModule/ReportsModule.csproj" />
+</Solution>

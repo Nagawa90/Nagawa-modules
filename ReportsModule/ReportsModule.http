@@ -1,0 +1,11 @@
+@ReportsModule_HostAddress = http://localhost:5231
+
+GET {{ReportsModule_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{ReportsModule_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

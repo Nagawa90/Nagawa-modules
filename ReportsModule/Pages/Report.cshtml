@@ -1,0 +1,571 @@
+@page
+@model ReportsModule.Pages.ReportModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "отчёт";
+    var ru = new CultureInfo("ru-RU");
+    var totalOps = Model.Report?.Expenses.Count ?? 0;
+    var grandTotal = Model.Report?.GrandTotal ?? 0;
+    var avgCheck = totalOps > 0 ? grandTotal / totalOps : 0;
+    
+    KeyValuePair<string, decimal> topCat = default;
+    if (Model.Report != null && Model.Report.CategoryTotals.Any())
+    {
+        topCat = Model.Report.CategoryTotals.OrderByDescending(c => c.Value).First();
+    }
+    var topCatPct = (grandTotal > 0 && topCat.Value > 0) ? (int)(topCat.Value / grandTotal * 100) : 0;
+    
+    var maxExpense = Model.Report?.Expenses.OrderByDescending(e => e.Amount).FirstOrDefault();
+}
+
+<canvas id="snow-canvas"></canvas>
+
+<div class="wrap">
+    <div class="masthead">
+        <div class="lang-switch">
+            <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+            <button type="button" class="lang-btn" data-lang="tt">ТТ</button>
+            <div class="theme-chips">
+                <button type="button" class="theme-chip active" data-theme="dark">🌙</button>
+                <button type="button" class="theme-chip" data-theme="light">☀</button>
+                <button type="button" class="theme-chip" data-theme="2021">2021</button>
+                <button type="button" class="theme-chip" data-theme="dynasty">ДИНАААААСТИЯ</button>
+            </div>
+        </div>
+        <div class="sig-center">
+            <span data-ru="Nagawa" data-tt="Nagawa">Nagawa</span>
+            <div class="sub-center" id="subCenter">все траты в одном месте</div>
+        </div>
+        <div class="meta">
+            <div><span data-ru="Альметьевск" data-tt="Әлмәт">Альметьевск</span> · <span id="live-date">--.--</span> · <span id="live-clock">--:--</span></div>
+        </div>
+    </div>
+
+<div class="dynasty-quote" id="dynastyQuote">
+    <div class="quote-text">Первый миллион, я первый чемпион<br>и мне стянуло кожу ртом</div>
+</div>
+
+    <form method="post" class="filters">
+    <div class="fld">
+        <label for="startDate" data-ru="С даты" data-tt="Башлангыч дата">С даты</label>
+        <input type="text" id="startDate" name="StartDate" placeholder="дд.мм.гггг" class="date-input" value="@Model.StartDate?.ToString("dd.MM.yyyy")" readonly />
+    </div>
+    <div class="fld">
+        <label for="endDate" data-ru="По дату" data-tt="Ахыргы дата">По дату</label>
+        <input type="text" id="endDate" name="EndDate" placeholder="дд.мм.гггг" class="date-input" value="@Model.EndDate?.ToString("dd.MM.yyyy")" readonly />
+    </div>
+    <div class="fld chips-fld">
+        <label data-ru="Категория" data-tt="Төркем">Категория</label>
+        <div class="chips">
+            @{
+                var cats = new List<(string val, string ru, string tt, string emoji)>
+                {
+                    ("", "Все", "Барлыгы", "✦"),
+                    ("Еда", "Еда", "Азык-төлек", "🍕"),
+                    ("Транспорт", "Транспорт", "Транспорт", "🚌"),
+                    ("Развлечения", "Развлечения", "Күңел ачу", "🎬")
+                };
+                var current = Model.SelectedCategory ?? "";
+            }
+            @foreach (var c in cats)
+            {
+                var isActive = c.val == current;
+                <label class="chip @(isActive ? "active" : "")">
+                    <input type="radio" name="SelectedCategory" value="@c.val" @(isActive ? "checked" : "") />
+                    <span class="chip-emoji">@c.emoji</span><span data-ru="@c.ru" data-tt="@c.tt">@c.ru</span>
+                </label>
+            }
+        </div>
+    </div>
+    <button type="submit" class="go" data-ru="Построить" data-tt="Төзү">Построить</button>
+</form>
+
+    @if (Model.Report != null && Model.Report.Expenses.Any())
+    {
+        var grouped = Model.Report.Expenses.GroupBy(e => e.Date.Date).OrderByDescending(g => g.Key);
+
+        <div class="block">
+            <div class="block-head">
+                <h2 data-ru="Записи за период" data-tt="Чор язмалары">Записи за период</h2>
+                <span class="count"><span data-ru="@totalOps записей" data-tt="@totalOps язма">@totalOps записей</span></span>
+            </div>
+
+            @foreach (var group in grouped)
+            {
+                var dayTotal = group.Sum(e => e.Amount);
+                <div class="date-group">
+                    <div class="date-header">
+                        <h3>@group.Key.ToString("d MMMM", ru)</h3>
+                        <span class="total" data-ru="-@dayTotal.ToString("N2", ru) ₽" data-tt="-@dayTotal.ToString("N2", ru) ₽">-@dayTotal.ToString("N2", ru) ₽</span></div>
+                    @foreach (var e in group)
+                    {
+                        var d = e.Description ?? "";
+                        var logoFile = d.Contains("Пятёрочка", StringComparison.OrdinalIgnoreCase) ? "pyaterochka.png"
+                                    : d.Contains("Бристоль", StringComparison.OrdinalIgnoreCase) ? "bristol.png"
+                                    : d.Contains("Такси", StringComparison.OrdinalIgnoreCase) ? "yandex-taxi.png"
+                                    : d.Contains("Данияр", StringComparison.OrdinalIgnoreCase) || d.Contains("Кино", StringComparison.OrdinalIgnoreCase) ? "tinkoff.png"
+                                    : e.Category?.Name?.ToLower() == "транспорт" ? "yandex-taxi.png"
+                                    : e.Category?.Name?.ToLower() == "развлечения" ? "tinkoff.png"
+                                    : "bristol.png";
+                        var isPositive = e.Amount < 0;
+                        <div class="transaction" onclick="openDetails(@e.Id)" style="cursor:pointer">
+                            <img src="/images/@logoFile" alt="@e.Category?.Name" class="transaction-logo" onerror="this.style.display='none'" />
+                            <div class="info">
+                                <div class="name">@e.Description</div>
+                                <div class="category">@e.Category?.Name</div>
+                            </div>
+                            <div class="amount-block">
+                                <div class="amount" style="color: @(isPositive ? "var(--green)" : "var(--red)")">
+                                    @(isPositive ? "+" : "-")@Math.Abs(e.Amount).ToString("N2", ru) ₽
+                                </div>
+                                <div class="card">Карта Nagawa</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="block">
+            <div class="block-head">
+                <h2>Разбивка по категориям</h2>
+            </div>
+            <div class="split">
+                @foreach (var c in Model.Report.CategoryTotals)
+                {
+                    var catImg = c.Key.ToLower() switch
+                    {
+                        "еда" => "food.png",
+                        "транспорт" => "transport.png",
+                        "развлечения" => "entertainment.png",
+                        _ => "default.png"
+                    };
+                    var catValue = (int)c.Value;
+                    <div class="cell">
+                        <img src="/images/@catImg" alt="@c.Key" class="cell-bg" onerror="this.style.opacity='0.3'" />
+                        <div class="cell-overlay"></div>
+                        <div class="cell-content">
+                            <div class="k">@c.Key.ToUpper()</div>
+                            <div class="v counter" data-target="@catValue">0</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi">
+                <div class="kpi-label" data-ru="Расходы за период" data-tt="Чор чыгымнары">Расходы за период</div>
+                @{
+                    var int1 = (int)grandTotal;
+                    var frac1 = (int)Math.Round((grandTotal - int1) * 100);
+                }
+                <div class="kpi-value">
+                    <span class="int">@int1.ToString("N0", ru)</span><span class="frac">,@frac1.ToString("D2") ₽</span>
+                </div>
+                <div class="kpi-sub" data-ru="@totalOps операций" data-tt="@totalOps операция">@totalOps операций</div>
+            </div>
+
+            <div class="kpi">
+                <div class="kpi-label" data-ru="Средний чек" data-tt="Уртача чек">Средний чек</div>
+                @{
+                    var int2 = (int)avgCheck;
+                    var frac2 = (int)Math.Round((avgCheck - int2) * 100);
+                }
+                <div class="kpi-value">
+                    <span class="int">@int2.ToString("N0", ru)</span><span class="frac">,@frac2.ToString("D2") ₽</span>
+                </div>
+                <div class="kpi-sub" data-ru="в среднем на операцию" data-tt="уртача операциягә">в среднем на операцию</div>
+            </div>
+
+            <div class="kpi">
+                <div class="kpi-label" data-ru="Больше всего ушло на" data-tt="Иң күп китте">Больше всего ушло на</div>
+                @{
+                    var topCatKey = string.IsNullOrEmpty(topCat.Key) ? "—" : topCat.Key;
+                    var topCatValInt = (int)topCat.Value;
+                }
+                <div class="kpi-value-small">
+                    @topCatKey · <span class="int-sm">@topCatValInt.ToString("N0", ru)</span><span class="frac-sm"> ₽</span>
+                </div>
+                <div class="kpi-badge" data-ru="@topCatPct% от всех трат" data-tt="барлык чыгымнардан @topCatPct%">@topCatPct% от всех трат</div>
+            </div>
+
+            <div class="kpi">
+                <div class="kpi-label" data-ru="Максимальный чек" data-tt="Максималь чек">Максимальный чек</div>
+                @{
+                    var maxAmt = maxExpense?.Amount ?? 0;
+                    var int4 = (int)maxAmt;
+                    var frac4 = (int)Math.Round((maxAmt - int4) * 100);
+                    var maxDescText = maxExpense?.Description ?? "—";
+                    var maxLogo = maxDescText.Contains("Пятёрочка", StringComparison.OrdinalIgnoreCase) ? "pyaterochka.png"
+                        : maxDescText.Contains("Бристоль", StringComparison.OrdinalIgnoreCase) ? "bristol.png"
+                        : maxDescText.Contains("Такси", StringComparison.OrdinalIgnoreCase) ? "yandex-taxi.png"
+                        : maxDescText.Contains("Данияр", StringComparison.OrdinalIgnoreCase) ? "tinkoff.png"
+                        : "default.png";
+                }
+                <div class="kpi-value">
+                    <span class="int">@int4.ToString("N0", ru)</span><span class="frac">,@frac4.ToString("D2") ₽</span>
+                </div>
+                <div class="kpi-sub-with-logo">
+                    <img src="/images/@maxLogo" alt="" class="mini-logo" onerror="this.style.display='none'" />
+                    @maxDescText
+                </div>
+            </div>
+        </div>
+    }
+    else if (Model.Report != null)
+    {
+        <div class="void">— за выбранный период записей нет —</div>
+    }
+
+    <div class="colophon">
+        <span data-ru="Создано и распространено всевеликим нагавой " data-tt="ПМ.02 · Модульләр интеграциясе · 2026">ПМ.02 · Интеграция модулей · 2026</span>
+        <div class="colophon-right">
+            <button type="button" class="dynasty-btn" id="dynastyBtn">ДИНАСТИЯ</button>
+            <span class="who">Nagawa</span>
+        </div>
+    </div>
+
+<div id="dynasty-overlay" class="dynasty-overlay" onclick="if(event.target===this)closeDynasty()">
+    <div class="dynasty-panel">
+        <button class="dynasty-close" onclick="closeDynasty()">✕</button>
+        <div class="dynasty-header">
+            <div class="dynasty-title">ДИНАСТИЯ</div>
+            <div class="dynasty-sub">MADK1D × VILLIAN</div>
+        </div>
+        <div class="dynasty-lyrics">
+            <p>Давалке МСК стреляю сиги — ковбой</p>
+            <p>Я kin'ю тебя точно так же, только чуть-чуть другой</p>
+            <p>Стеснялась всё снимать, окей, прикрой ебальник рукой</p>
+            <p>Я смотрю в зеркало всё так же, но не стану собой</p>
+            <p>Люблю Москву, но заебали все московские шалавы</p>
+            <p>В уродстве вижу красоту, в уродстве моя красота</p>
+            <p>Теперь на "вы", ведь ты давно уже не та</p>
+            <p>Давай я тебя порежу, а ты мне выстрелишь в лоб</p>
+            <p>Мы психопаты (whoa), флексим так, как будто завтра умрём</p>
+            <p>Но это вряд ли, поймал phew, и белый дым чё-то чернит потолок</p>
+            <p>На время завязал, теперь</p>
+            <p>Я курю так, как будто никогда не умел, чувство то, что я пиздец отупел</p>
+            <p>Ты не стреляешь, давай дам прицел, сумма большая, как будто я даун</p>
+            <p>Бро, не могу думать сегодня, ты всё ещё там, но не моя</p>
+            <p>Ты всё ещё тут, но там не я, мы делаем много, но, честно, я знаю, что буду непонят</p>
+            <p class="chorus">Династия!</p>
+            <p class="chorus">Первый миллион, я первый чемпион, и мне стянуло кожу ртом</p>
+            <p>Вильчинский знает толк в этом, мы снимем на iPhone</p>
+            <p>Концерты из Уфы, мы пишем это на Samson</p>
+            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
+            <p class="chorus">Я первый чемпион, и мне стянуло кожу ртом</p>
+            <p>creator знает толк в этом, мы снимем на iPhone (yeah)</p>
+            <p>Концерты из Москвы, мы пишем это на Samson</p>
+            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
+            <p>Я мог остаться тенью, и всё было бы так же</p>
+            <p>Но захотелось стучать выше этих многоэтажек</p>
+            <p>Моя хуйня стала mumble, так разбирай на цитаты</p>
+            <p>Твой друг чё, тоже стал рэпер? Но продаёт Золо-, а (whoa)</p>
+            <p>Прости, но я немного на другом</p>
+            <p>Если прощу тебя сейчас, то не прощу себя потом</p>
+            <p>Да, мой диагноз — ненормальный, но психолог может врать</p>
+            <p>Помню, показывал свой рэп, но тебе было наплевать</p>
+            <p>А что сейчас? Забавно, как ты просишь со мной фотку</p>
+            <p>Никакого meet and greet'а, максимум могу дать в глотку (м, а)</p>
+            <p>Для меня стало нормальным слить пол-ляма на футболку</p>
+            <p>Мой любимый рэпер в прошлом пиздит мои наработки (упс)</p>
+            <p class="chorus">Первый миллион, я первый чемпион, и мне стянуло кожу ртом</p>
+            <p>Вильчинский знает толк в этом, мы снимем на iPhone</p>
+            <p>Концерты из Уфы, мы пишем это на Samson</p>
+            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
+            <p class="chorus">Я первый чемпион, и мне стянуло кожу ртом</p>
+            <p>creator знает толк в этом, мы снимем на iPhone</p>
+            <p>Концерты из Москвы, мы пишем это на Samson</p>
+            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    const theme = localStorage.getItem('theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelectorAll('.theme-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.theme === theme);
+    });
+    document.querySelectorAll('.theme-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+            const newTheme = chip.dataset.theme;
+            document.documentElement.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+            document.querySelectorAll('.theme-chip').forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            updateSubCenter(newTheme);
+        });
+    });
+    
+    function updateSubCenter(theme) {
+        const sub = document.getElementById('subCenter');
+        if (!sub) return;
+        if (theme === 'dynasty') {
+            sub.style.display = 'none';
+        } else {
+            sub.style.display = 'block';
+            const currentLang = localStorage.getItem('lang') || 'ru';
+            sub.textContent = sub.getAttribute('data-' + currentLang) || 'все траты в одном месте';
+        }
+    }
+    updateSubCenter(theme);
+    
+    const dynastyBtn = document.getElementById('dynastyBtn');
+    const dynastyOverlay = document.getElementById('dynasty-overlay');
+    if (dynastyBtn && dynastyOverlay) {
+        dynastyBtn.addEventListener('click', () => dynastyOverlay.classList.add('open'));
+    }
+    window.closeDynasty = function() {
+        if (dynastyOverlay) dynastyOverlay.classList.remove('open');
+    };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') window.closeDynasty(); });
+})();
+</script>
+
+<script>
+(function() {
+    const lang = localStorage.getItem('lang') || 'ru';
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lang === lang);
+    });
+    applyLang(lang);
+    
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const newLang = btn.dataset.lang;
+            localStorage.setItem('lang', newLang);
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            applyLang(newLang);
+        });
+    });
+    
+    function applyLang(lang) {
+        document.querySelectorAll('[data-ru][data-tt]').forEach(el => {
+            el.textContent = el.getAttribute('data-' + lang);
+        });
+    }
+})();
+</script>
+
+</div>
+
+<div id="details-overlay" class="details-overlay" onclick="if(event.target===this)closeDetails()">
+    <div class="details-panel">
+        <button class="details-close" onclick="closeDetails()">‹</button>
+        <div class="details-icon" id="d-icon"></div>
+        <div class="details-title" id="d-title"></div>
+        <div class="details-time" id="d-time"></div>
+        <div class="details-amount" id="d-amount"></div>
+        <div class="details-status" id="d-status"></div>
+
+        <a href="https://t.me/naggavva" target="_blank" class="details-action">
+            <span class="action-icon">💬</span> <span data-ru="Чат с поддержкой" data-tt="Ярдәм чаты">Чат с поддержкой</span>
+        </a>
+        <a href="#" class="details-action" onclick="alert('Справка будет доступна позже'); return false;">
+            <span class="action-icon">📄</span> <span data-ru="Получить справку" data-tt="Белешмә алу">Получить справку</span>
+        </a>
+
+        <div class="details-section">
+            <div class="details-section-title" data-ru="Подробнее" data-tt="Тулырак">Подробнее</div>
+            <div class="details-row" id="d-pay-row"><span data-ru="Способ оплаты" data-tt="Түләү ысулы">Способ оплаты</span><strong id="d-pay"></strong></div>
+            <div class="details-row" id="d-status-row"><span data-ru="Статус" data-tt="Статус">Статус</span><strong id="d-status2"></strong></div>
+            <div class="details-row" id="d-cat-row"><span data-ru="Категория" data-tt="Төркем">Категория</span><strong id="d-cat"></strong></div>
+            <div class="details-row" id="d-mcc-row"><span>MCC</span><strong id="d-mcc"></strong></div>
+            <div class="details-row" id="d-phone-row"><span data-ru="Перевод с номера" data-tt="Номердан күчерү">Перевод с номера</span><strong id="d-phone"></strong></div>
+            <div class="details-row" id="d-bank-row"><span data-ru="Банк отправителя" data-tt="Җибәрүче банкы">Банк отправителя</span><strong id="d-bank"></strong></div>
+            <div class="details-row" id="d-op-row"><span data-ru="Код операции" data-tt="Операция коды">Код операции</span><strong id="d-op"></strong></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const detailsData = {
+    @if (Model.Report != null)
+    {
+        @foreach (var e in Model.Report.Expenses)
+        {
+            var logoFile = e.Category?.Name?.ToLower() switch { "еда" => "bristol.png", "транспорт" => "yandex-taxi.png", "развлечения" => "tinkoff.png", _ => "default.png" };
+            var isPositive = e.Amount < 0;
+            @: @e.Id: {
+            @: title: @Json.Serialize(e.Description),
+            @: time: @Json.Serialize(e.Time ?? e.Date.ToString("d MMMM, HH:mm", ru)),
+            @: amount: @Math.Abs(e.Amount).ToString("0.00"),
+            @: positive: @(isPositive ? "true" : "false"),
+            @: status: @Json.Serialize(e.Status ?? "Выполнено"),
+            @: pay: @Json.Serialize(e.PayMethod ?? "Карта Nagawa"),
+            @: cat: @Json.Serialize(e.Category?.Name ?? "Прочее"),
+            @: mcc: @Json.Serialize(e.Mcc ?? ""),
+            @: phone: @Json.Serialize(e.SenderPhone ?? ""),
+            @: bank: @Json.Serialize(e.SenderBank ?? ""),
+            @: op: @Json.Serialize(e.OperationCode ?? ""),
+            @: logoFile: @Json.Serialize(logoFile)
+            @: },
+        }
+    }
+};
+
+function openDetails(id) {
+    const d = detailsData[id];
+    if (!d) return;
+    const iconEl = document.getElementById('d-icon');
+    iconEl.innerHTML = `<img src="/images/${d.logoFile}" style="width:100%;height:100%;border-radius:50%;object-fit:cover" />`;
+    iconEl.className = 'details-icon';
+    iconEl.style.background = 'transparent';
+    document.getElementById('d-title').textContent = d.title;
+    document.getElementById('d-time').textContent = d.time;
+    const sign = d.positive ? '+' : '-';
+    document.getElementById('d-amount').textContent = sign + Number(d.amount).toLocaleString('ru-RU', {minimumFractionDigits:2}) + ' ₽';
+    document.getElementById('d-amount').style.color = d.positive ? 'var(--green)' : 'var(--ink)';
+    document.getElementById('d-status').textContent = d.status;
+    document.getElementById('d-pay').textContent = d.pay;
+    document.getElementById('d-status2').textContent = d.status;
+    document.getElementById('d-cat').textContent = d.cat;
+    document.getElementById('d-mcc').textContent = d.mcc || '—';
+    document.getElementById('d-mcc-row').style.display = d.mcc ? 'flex' : 'none';
+    document.getElementById('d-phone-row').style.display = d.phone ? 'flex' : 'none';
+    document.getElementById('d-bank-row').style.display = d.bank ? 'flex' : 'none';
+    document.getElementById('d-op-row').style.display = d.op ? 'flex' : 'none';
+    document.getElementById('d-phone').textContent = d.phone;
+    document.getElementById('d-bank').textContent = d.bank;
+    document.getElementById('d-op').textContent = d.op;
+    document.getElementById('details-overlay').classList.add('open');
+}
+
+function closeDetails() {
+    document.getElementById('details-overlay').classList.remove('open');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetails(); });
+</script>
+
+<script>
+(function () {
+    const c = document.getElementById('snow-canvas');
+    const ctx = c.getContext('2d');
+    let w, h, flakes;
+
+    function resize() {
+        w = c.width = window.innerWidth;
+        h = c.height = window.innerHeight;
+        const count = Math.floor(w / 14);
+        flakes = Array.from({ length: count }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: Math.random() * 1.8 + 0.4,
+            d: Math.random() * 1 + 0.3,
+            sway: Math.random() * 2 * Math.PI
+        }));
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.shadowColor = 'rgba(168,212,255,0.6)';
+        ctx.shadowBlur = 4;
+        for (const f of flakes) {
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        update();
+        requestAnimationFrame(draw);
+    }
+
+    function update() {
+        for (const f of flakes) {
+            f.y += f.d;
+            f.sway += 0.01;
+            f.x += Math.sin(f.sway) * 0.4;
+            if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+            if (f.x > w) f.x = 0;
+            if (f.x < 0) f.x = w;
+        }
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+    draw();
+})();
+</script>
+
+<script>
+(function() {
+    function updateClock() {
+        const now = new Date();
+        const options = { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false };
+        const dateOptions = { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit' };
+        
+        const timeStr = now.toLocaleTimeString('ru-RU', options);
+        const dateStr = now.toLocaleDateString('ru-RU', dateOptions).replace(/\./g, '.').slice(0, 5);
+        
+        const dateEl = document.getElementById('live-date');
+        const clockEl = document.getElementById('live-clock');
+        if (dateEl) dateEl.textContent = dateStr;
+        if (clockEl) clockEl.textContent = timeStr;
+    }
+    
+    updateClock();
+    setInterval(updateClock, 1000);
+})();
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof flatpickr !== 'undefined') {
+        flatpickr("#startDate", {
+            locale: "ru",
+            dateFormat: "d.m.Y",
+            animate: true,
+            position: "auto",
+            disableMobile: true
+        });
+        flatpickr("#endDate", {
+            locale: "ru",
+            dateFormat: "d.m.Y",
+            animate: true,
+            position: "auto",
+            disableMobile: true
+        });
+    }
+
+    const counters = document.querySelectorAll('.counter');
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                const counter = entry.target;
+                const target = parseInt(counter.dataset.target);
+                const duration = 1500;
+                const start = performance.now();
+                
+                function update(now) {
+                    const elapsed = now - start;
+                    const progress = Math.min(elapsed / duration, 1);
+                    const eased = 1 - Math.pow(1 - progress, 3);
+                    const current = Math.floor(eased * target);
+                    counter.textContent = current.toLocaleString('ru-RU');
+                    if (progress < 1) requestAnimationFrame(update);
+                    else counter.textContent = target.toLocaleString('ru-RU');
+                }
+                
+                requestAnimationFrame(update);
+                observer.unobserve(counter);
+            }
+        });
+    }, { threshold: 0.3 });
+
+    counters.forEach(counter => observer.observe(counter));
+});
+</script>
+
+<script>
+document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+    });
+});
+</script>
