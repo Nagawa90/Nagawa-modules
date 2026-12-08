@@ -1,0 +1,249 @@
+@page
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Вход - Nagawa</title>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            background: #f5f5f7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .auth-container {
+            max-width: 1000px;
+            width: 100%;
+            background: #fff;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.08);
+            display: flex;
+            min-height: 600px;
+            animation: slideUp 0.6s ease-out;
+        }
+        @@keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .auth-left {
+            flex: 1;
+            background: linear-gradient(135deg, #a8d4ff 0%, #4a8fd9 100%);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 40px;
+        }
+        .auth-left::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: url('/images/auth-bg.jpg') center/cover;
+            opacity: 0.3;
+        }
+        .auth-left-content {
+            position: relative;
+            z-index: 1;
+            color: #fff;
+        }
+        .auth-logo {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+        .auth-logo .naga { color: #1a1a2e; }
+        .auth-logo .wa { color: #1a1a2e; }
+        .auth-tagline {
+            font-size: 18px;
+            line-height: 1.6;
+            opacity: 0.95;
+        }
+        .auth-left-footer {
+            position: relative;
+            z-index: 1;
+            color: #fff;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        .auth-right {
+            flex: 1;
+            padding: 60px 50px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .auth-right h1 {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 28px;
+            font-weight: 700;
+            color: #1a1a2e;
+            margin-bottom: 12px;
+        }
+        .auth-right .subtitle {
+            color: #6b7280;
+            font-size: 14px;
+            margin-bottom: 32px;
+            line-height: 1.5;
+        }
+        .auth-field {
+            margin-bottom: 20px;
+            animation: fadeIn 0.5s ease-out both;
+        }
+        .auth-field:nth-child(1) { animation-delay: 0.2s; }
+        .auth-field:nth-child(2) { animation-delay: 0.3s; }
+        @@keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .auth-field label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #1a1a2e;
+            margin-bottom: 8px;
+        }
+        .auth-field input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: 'Open Sans', sans-serif;
+            color: #1a1a2e;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .auth-field input:focus {
+            border-color: #4a8fd9;
+            box-shadow: 0 0 0 3px rgba(74, 143, 217, 0.1);
+        }
+        .auth-btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #a8d4ff, #4a8fd9);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            font-family: 'Unbounded', sans-serif;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            margin-top: 8px;
+            transition: transform 0.2s, box-shadow 0.2s;
+            animation: fadeIn 0.5s ease-out 0.4s both;
+        }
+        .auth-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(74, 143, 217, 0.3);
+        }
+        .auth-btn:active {
+            transform: translateY(0);
+        }
+        .auth-link {
+            display: block;
+            text-align: center;
+            margin-top: 20px;
+            color: #4a8fd9;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            animation: fadeIn 0.5s ease-out 0.5s both;
+        }
+        .auth-link:hover { text-decoration: underline; }
+        .auth-error {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #ef4444;
+            padding: 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 20px;
+            display: none;
+            animation: shake 0.4s ease-out;
+        }
+        @@keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        @@media (max-width: 768px) {
+            .auth-container { flex-direction: column; }
+            .auth-left { min-height: 200px; }
+            .auth-right { padding: 40px 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-left">
+            <div class="auth-left-content">
+                <div class="auth-logo"><span class="naga">Naga</span><span class="wa">wa</span></div>
+                <div class="auth-tagline">Все ваши расходы в одном месте.<br>Контроль и ясность каждой операции</div>
+            </div>
+            <div class="auth-left-footer">© 2026 Nagawa</div>
+        </div>
+        <div class="auth-right">
+            <h1>Вход в аккаунт</h1>
+            <p class="subtitle">Получите доступ к вашим задачам, заметкам и проектам в любое время и в любом месте</p>
+            <div class="auth-error" id="error"></div>
+            <form id="loginForm">
+                <div class="auth-field">
+                    <label>Ваш email</label>
+                    <input type="email" id="email" required placeholder="example@mail.com" />
+                </div>
+                <div class="auth-field">
+                    <label>Пароль</label>
+                    <input type="password" id="password" required placeholder="••••••••" />
+                </div>
+                <button type="submit" class="auth-btn">Войти</button>
+            </form>
+            <a href="/Register" class="auth-link">Нет аккаунта? Зарегистрироваться</a>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const errorEl = document.getElementById('error');
+
+            try {
+                const res = await fetch('http://localhost:5024/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await res.json();
+
+                if (!res.ok) {
+                    errorEl.textContent = data.error || 'Ошибка входа';
+                    errorEl.style.display = 'block';
+                    return;
+                }
+
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('userRole', data.role);
+                localStorage.setItem('userEmail', data.email);
+
+                if (data.role === 'Admin') window.location.href = '/Admin';
+                else window.location.href = '/Report';
+            } catch (err) {
+                errorEl.textContent = 'Ошибка соединения';
+                errorEl.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,564 +1,2390 @@
 @page
-@model ReportsModule.Pages.ReportModel
-@using System.Globalization
 @{
-    ViewData["Title"] = "отчёт";
-    var ru = new CultureInfo("ru-RU");
-    var totalOps = Model.Report?.Expenses.Count ?? 0;
-    var grandTotal = Model.Report?.GrandTotal ?? 0;
-    var avgCheck = totalOps > 0 ? grandTotal / totalOps : 0;
-    
-    KeyValuePair<string, decimal> topCat = default;
-    if (Model.Report != null && Model.Report.CategoryTotals.Any())
-    {
-        topCat = Model.Report.CategoryTotals.OrderByDescending(c => c.Value).First();
-    }
-    var topCatPct = (grandTotal > 0 && topCat.Value > 0) ? (int)(topCat.Value / grandTotal * 100) : 0;
-    
-    var maxExpense = Model.Report?.Expenses.OrderByDescending(e => e.Amount).FirstOrDefault();
-    
-    var startStr = Model.StartDate?.ToString("yyyy-MM-dd") ?? "";
-    var endStr = Model.EndDate?.ToString("yyyy-MM-dd") ?? "";
-    var catStr = Model.SelectedCategory ?? "";
+    Layout = null;
 }
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Nagawa | Личные расходы</title>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600;700;900&family=Open+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #f5f5f7;
+            --card: rgba(255, 255, 255, 0.7);
+            --text: #0a0e1a;
+            --muted: #6b7280;
+            --border: rgba(0, 0, 0, 0.1);
+            --accent: #4a8fd9;
+            --accent-light: #a8d4ff;
+            --red: #ef4444;
+            --green: #22c55e;
+            --font-size: 14px;
+            --bg-image: url('/images/bg-light.jpg');
+            --bg-overlay: transparent;
+            --blur: blur(20px);
+            --glow: 0 0 25px rgba(74, 143, 217, 0.25);
+            --skeleton-base: rgba(0, 0, 0, 0.08);
+            --skeleton-shine: rgba(255, 255, 255, 0.6);
+        }
 
-<canvas id="snow-canvas"></canvas>
+        html, body {
+            cursor: url('/images/cursor.png') 16 16, auto !important;
+        }
 
-<div class="wrap">
-    <div class="masthead">
-        <div class="lang-switch">
-            <button type="button" class="lang-btn active" data-lang="ru">RU</button>
-            <button type="button" class="lang-btn" data-lang="tt">ТТ</button>
-            <div class="theme-chips">
-                <button type="button" class="theme-chip active" data-theme="dark">🌙</button>
-                <button type="button" class="theme-chip" data-theme="light">☀</button>
-                <button type="button" class="theme-chip" data-theme="2021">2021</button>
-                <button type="button" class="theme-chip" data-theme="dynasty">ДИНАААААСТИЯ</button>
+        a, button, input, select, textarea, .chip, .btn, .transaction-item, .category-card, [onclick], [role="button"] {
+            cursor: url('/images/cursor.png') 16 16, pointer !important;
+        }
+
+        body.theme-dark {
+            --bg: #0a0e1a;
+            --card: rgba(255, 255, 255, 0.08);
+            --text: #e8eef5;
+            --muted: rgba(232, 238, 245, 0.5);
+            --border: rgba(168, 212, 255, 0.15);
+            --accent: #a8d4ff;
+            --accent-light: #4a8fd9;
+            --bg-image: url('/images/bg.jpg');
+            --bg-overlay: rgba(5, 8, 15, 0.4);
+            --glow: 0 0 30px rgba(168, 212, 255, 0.4);
+            --skeleton-base: rgba(255, 255, 255, 0.08);
+            --skeleton-shine: rgba(255, 255, 255, 0.15);
+        }
+
+        body.theme-light {
+            --bg: #ffffff;
+            --card: rgba(255, 255, 255, 0.7);
+            --text: #0a0e1a;
+            --muted: #6b7280;
+            --border: rgba(0, 0, 0, 0.1);
+            --accent: #4a8fd9;
+            --accent-light: #a8d4ff;
+            --bg-image: url('/images/bg-light.jpg');
+            --bg-overlay: transparent;
+            --glow: 0 0 25px rgba(74, 143, 217, 0.25);
+            --skeleton-base: rgba(0, 0, 0, 0.08);
+            --skeleton-shine: rgba(255, 255, 255, 0.6);
+        }
+
+        body.theme-dynasty {
+            --bg: #0a0a0a;
+            --card: rgba(255, 51, 51, 0.08);
+            --text: #ff3333;
+            --muted: rgba(255, 51, 51, 0.5);
+            --border: rgba(255, 51, 51, 0.25);
+            --accent: #ff3333;
+            --accent-light: #ff6666;
+            --bg-image: url('/images/bg-dynasty.jpg');
+            --bg-overlay: rgba(0, 0, 0, 0.5);
+            --glow: 0 0 30px rgba(255, 0, 0, 0.5);
+            --red: #ff3333;
+            --skeleton-base: rgba(255, 0, 0, 0.1);
+            --skeleton-shine: rgba(255, 100, 100, 0.2);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { font-size: var(--font-size); scroll-behavior: smooth; }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            position: relative;
+            transition: background-color 0.6s, color 0.6s;
+            overflow-x: hidden;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-image) center/cover fixed;
+            opacity: 0.5;
+            z-index: 0;
+            transition: opacity 0.6s;
+        }
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-overlay);
+            z-index: 0;
+            transition: background 0.6s;
+        }
+
+        #particles-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .container {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 40px 32px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 24px;
+            margin-bottom: 40px;
+            flex-wrap: wrap;
+        }
+
+        .header-left {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: flex-start;
+            animation: slideInLeft 0.6s ease-out;
+            flex-shrink: 0;
+        }
+
+        .theme-chips {
+            display: flex;
+            gap: 6px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            padding: 6px;
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            animation: slideInLeft 0.6s ease-out 0.1s both;
+        }
+
+        .theme-chip {
+            height: 48px;
+            border-radius: 100px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            background: transparent;
+            font-family: 'Unbounded', sans-serif;
+            font-weight: 600;
+            padding: 0 16px;
+            color: var(--text);
+            white-space: nowrap;
+        }
+
+        .theme-chip:hover { transform: translateY(-3px) scale(1.05); }
+        .theme-chip.active {
+            border-color: var(--accent);
+            transform: scale(1.05);
+            box-shadow: var(--glow);
+        }
+        .theme-chip[data-theme="dark"] { background: #0a0e1a; color: #a8d4ff; }
+        .theme-chip[data-theme="light"] { background: #fff; color: #1a1a2e; border: 1px solid #e5e7eb; }
+        .theme-chip[data-theme="dynasty"] { background: #0a0a0a; color: #ff3333; }
+
+        .header-center {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            animation: fadeIn 0.8s ease-out;
+            min-width: 0;
+            text-align: center;
+        }
+
+        .logo {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 5rem;
+            font-weight: 900;
+            color: var(--text);
+            letter-spacing: -0.03em;
+            line-height: 1;
+            white-space: nowrap;
+            animation: logoReveal 1s ease-out;
+            text-align: center;
+        }
+        .logo .wa {
+            color: var(--accent);
+            display: inline-block;
+            animation: glow 3s ease-in-out infinite;
+        }
+        .logo-sub {
+            font-family: 'Open Sans', sans-serif;
+            font-weight: 400;
+            font-size: 0.85rem;
+            color: var(--muted);
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            white-space: nowrap;
+            animation: fadeIn 1s ease-out 0.3s both;
+            text-align: center;
+            width: 100%;
+        }
+
+        .header-right {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            animation: slideInRight 0.6s ease-out;
+            flex-shrink: 0;
+        }
+
+        .btn {
+            padding: 14px 28px;
+            border-radius: 14px;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: none;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 0; height: 0;
+            background: rgba(255,255,255,0.3);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: width 0.5s, height 0.5s;
+        }
+        .btn:active::after { width: 300px; height: 300px; }
+        .btn:active { transform: scale(0.95); }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), var(--accent-light));
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(74, 143, 217, 0.3);
+        }
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(74, 143, 217, 0.5);
+        }
+        .btn-success {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(34, 197, 94, 0.3);
+        }
+        .btn-success:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(34, 197, 94, 0.5);
+        }
+        .btn-secondary {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+        .btn-secondary:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: translateY(-2px);
+        }
+        .btn-icon {
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            border-radius: 50%;
+            justify-content: center;
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 1.2rem;
+        }
+        .btn-icon:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: rotate(180deg);
+        }
+        .btn-logout {
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            border-radius: 14px;
+            justify-content: center;
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--red);
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.15);
+        }
+        .btn-logout:hover {
+            border-color: var(--red);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(239, 68, 68, 0.3);
+        }
+        .btn-logout svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        .preset-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+            animation: fadeInUp 0.5s ease-out 0.1s both;
+        }
+        .preset-btn {
+            padding: 10px 20px;
+            border-radius: 100px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            color: var(--text);
+            font-family: 'Open Sans', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .preset-btn:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+        }
+        .preset-btn.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+            box-shadow: var(--glow);
+        }
+
+        .filters {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            padding: 28px;
+            margin-bottom: 28px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            animation: fadeInUp 0.6s ease-out 0.2s both;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .filters:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        .filter-field label {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .filter-field input[type="date"],
+        .filter-field input[type="text"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 0.9rem;
+            color: var(--text);
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            outline: none;
+            transition: all 0.3s;
+            height: 48px;
+        }
+        .filter-field input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(74, 143, 217, 0.15);
+            transform: translateY(-1px);
+        }
+        .filter-field input::placeholder { color: var(--muted); }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(0.5);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator:hover { transform: scale(1.2); }
+        body.theme-dark input[type="date"]::-webkit-calendar-picker-indicator,
+        body.theme-dynasty input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+        }
+
+        .chips-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            grid-column: 1 / -1;
+        }
+        .chip {
+            padding: 16px 28px;
+            border-radius: 100px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            color: var(--text);
+            font-family: 'Open Sans', sans-serif;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+        .chip:hover {
+            border-color: var(--accent);
+            transform: translateY(-3px);
+            box-shadow: var(--glow);
+        }
+        .chip.active {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+            box-shadow: var(--glow);
+            animation: chipPop 0.4s ease-out;
+        }
+
+        .search-reset-row {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: 1fr 140px;
+            gap: 16px;
+            align-items: end;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+        .kpi-card {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            padding: 28px;
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: fadeInUp 0.6s ease-out both;
+            position: relative;
+            overflow: hidden;
+        }
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.05), transparent);
+            transform: rotate(45deg);
+            transition: all 0.6s;
+            opacity: 0;
+        }
+        .kpi-card:hover::before { opacity: 1; animation: shimmer 1.5s ease-out; }
+        .kpi-card:nth-child(1) { animation-delay: 0.1s; }
+        .kpi-card:nth-child(2) { animation-delay: 0.2s; }
+        .kpi-card:nth-child(3) { animation-delay: 0.3s; }
+        .kpi-card:nth-child(4) { animation-delay: 0.4s; }
+        .kpi-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            border-color: var(--accent);
+        }
+        .kpi-label {
+            font-size: 0.7rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            margin-bottom: 12px;
+            font-weight: 600;
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.3s;
+        }
+        .kpi-value {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--red);
+            line-height: 1.2;
+            transition: transform 0.3s;
+            animation: countUp 0.8s ease-out both;
+            animation-delay: 0.4s;
+        }
+        .kpi-card:hover .kpi-value { transform: scale(1.05); }
+        .kpi-value.neutral { color: var(--text); }
+        .kpi-value.small { font-size: 1.2rem; }
+        .kpi-sub {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 8px;
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.5s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .kpi-compare {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 100px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .kpi-compare.up {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--red);
+        }
+        .kpi-compare.down {
+            background: rgba(34, 197, 94, 0.15);
+            color: var(--green);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+        @@media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            padding: 28px;
+            animation: fadeInUp 0.6s ease-out 0.3s both;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.15);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .card h2 {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text);
+            animation: fadeInUp 0.5s ease-out both;
+        }
+        .chart-container { position: relative; height: 320px; }
+
+        .category-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        .category-card {
+            position: relative;
+            border-radius: 24px;
+            overflow: hidden;
+            height: 220px;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: fadeInUp 0.6s ease-out both;
+        }
+        .category-card:nth-child(1) { animation-delay: 0.1s; }
+        .category-card:nth-child(2) { animation-delay: 0.2s; }
+        .category-card:nth-child(3) { animation-delay: 0.3s; }
+        .category-card:nth-child(4) { animation-delay: 0.4s; }
+        .category-card:hover {
+            transform: translateY(-8px) scale(1.03);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+        }
+        .category-card-bg {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-size: cover;
+            background-position: center;
+            opacity: 0.7;
+            transition: all 0.5s;
+        }
+        .category-card:hover .category-card-bg {
+            opacity: 0.9;
+            transform: scale(1.1);
+        }
+        .category-card-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.7) 100%);
+        }
+        .category-card-content {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            padding: 24px;
+            z-index: 1;
+        }
+        .category-card-name {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 8px;
+            color: #fff;
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.2s;
+        }
+        .category-card-amount {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #fff;
+            animation: countUp 0.8s ease-out both;
+            animation-delay: 0.3s;
+        }
+        .category-card-amount span { font-size: 1rem; color: rgba(255,255,255,0.7); }
+        .category-card-percent {
+            position: absolute;
+            top: 20px; right: 20px;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 8px 14px;
+            border-radius: 100px;
+            font-family: 'Unbounded', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #fff;
+            animation: bounceIn 0.6s ease-out;
+        }
+
+        .habits-section { margin-bottom: 28px; }
+        .section-title {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: var(--text);
+            animation: fadeInUp 0.5s ease-out both;
+        }
+        .habit-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 20px;
+            padding: 20px 24px;
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            margin-bottom: 12px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: fadeInUp 0.5s ease-out both;
+        }
+        .habit-item:nth-child(1) { animation-delay: 0.1s; }
+        .habit-item:nth-child(2) { animation-delay: 0.2s; }
+        .habit-item:nth-child(3) { animation-delay: 0.3s; }
+        .habit-item:nth-child(4) { animation-delay: 0.4s; }
+        .habit-item:hover {
+            transform: translateX(8px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            border-color: var(--accent);
+        }
+        .habit-icon {
+            width: 56px; height: 56px;
+            border-radius: 16px;
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            flex-shrink: 0;
+            border: 1px solid var(--border);
+            transition: transform 0.3s;
+            animation: fadeIn 0.5s ease-out both;
+            animation-delay: 0.2s;
+        }
+        .habit-item:hover .habit-icon { transform: rotate(10deg) scale(1.1); }
+        .habit-info { flex: 1; }
+        .habit-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+            margin-bottom: 4px;
+            color: var(--text);
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.25s;
+        }
+        .habit-desc {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-bottom: 10px;
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.3s;
+        }
+        .habit-insight {
+            font-size: 0.8rem;
+            color: var(--accent);
+            font-style: italic;
+            margin-top: 8px;
+            padding: 8px 12px;
+            background: rgba(74, 143, 217, 0.08);
+            border-left: 3px solid var(--accent);
+            border-radius: 6px;
+            animation: fadeInUp 0.5s ease-out both;
+            animation-delay: 0.4s;
+        }
+        .habit-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            animation: fadeIn 0.5s ease-out both;
+            animation-delay: 0.35s;
+        }
+        .habit-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--accent-light));
+            border-radius: 4px;
+            width: 0;
+            transition: width 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .habit-bar-fill::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            animation: barShimmer 2s ease-in-out infinite;
+        }
+        .habit-percent {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--accent);
+            min-width: 70px;
+            text-align: right;
+            transition: transform 0.3s;
+            animation: countUp 0.8s ease-out both;
+            animation-delay: 0.4s;
+        }
+        .habit-item:hover .habit-percent { transform: scale(1.1); }
+
+        .transactions-list { display: flex; flex-direction: column; gap: 12px; }
+        .transaction-item {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 20px;
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: fadeInUp 0.4s ease-out both;
+        }
+        .transaction-item:nth-child(1) { animation-delay: 0.05s; }
+        .transaction-item:nth-child(2) { animation-delay: 0.1s; }
+        .transaction-item:nth-child(3) { animation-delay: 0.15s; }
+        .transaction-item:nth-child(4) { animation-delay: 0.2s; }
+        .transaction-item:hover {
+            transform: translateX(8px);
+            border-color: var(--accent);
+            box-shadow: var(--glow);
+        }
+        .transaction-logo {
+            width: 52px; height: 52px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: var(--card);
+            border: 1px solid var(--border);
+            transition: transform 0.3s;
+        }
+        .transaction-item:hover .transaction-logo { transform: scale(1.1) rotate(5deg); }
+        .transaction-info { flex: 1; }
+        .transaction-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text);
+            animation: fadeInUp 0.4s ease-out both;
+        }
+        .transaction-meta {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-top: 2px;
+            animation: fadeInUp 0.4s ease-out 0.1s both;
+        }
+        .transaction-amount {
+            font-family: 'Unbounded', sans-serif;
+            font-weight: 600;
+            color: var(--red);
+            font-size: 0.95rem;
+            transition: transform 0.3s;
+            animation: countUp 0.6s ease-out both;
+        }
+        .transaction-item:hover .transaction-amount { transform: scale(1.1); }
+
+        .load-more {
+            display: block;
+            margin: 20px auto 0;
+            padding: 12px 28px;
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border: 1px solid var(--border);
+            border-radius: 100px;
+            color: var(--text);
+            font-family: 'Open Sans', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .load-more:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: translateY(-2px);
+        }
+        .load-more.hidden { display: none; }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-overlay.active { display: flex; animation: fadeIn 0.3s ease-out; }
+        .modal {
+            background: var(--card);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border-radius: 28px;
+            border: 1px solid var(--border);
+            width: 100%;
+            max-width: 560px;
+            max-height: 85vh;
+            overflow-y: auto;
+            padding: 36px;
+            animation: modalIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+        .modal-close {
+            position: absolute;
+            top: 20px; right: 20px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            width: 40px; height: 40px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: var(--text);
+            transition: all 0.3s;
+        }
+        .modal-close:hover {
+            background: var(--accent);
+            color: #fff;
+            transform: rotate(90deg);
+        }
+        .modal h2 {
+            font-family: 'Unbounded', sans-serif;
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-bottom: 28px;
+            color: var(--text);
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .form-field { margin-bottom: 16px; }
+        .form-field label {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .form-field input, .form-field select {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 0.9rem;
+            color: var(--text);
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            outline: none;
+            transition: all 0.3s;
+            height: 48px;
+        }
+        .form-field input:focus, .form-field select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(74, 143, 217, 0.15);
+            transform: translateY(-1px);
+        }
+
+        .skeleton-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+        .skeleton-card {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            padding: 28px;
+            height: 140px;
+            position: relative;
+            overflow: hidden;
+        }
+        .skeleton-line {
+            height: 14px;
+            background: var(--skeleton-base);
+            border-radius: 8px;
+            margin-bottom: 12px;
+            position: relative;
+            overflow: hidden;
+        }
+        .skeleton-line::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+            animation: skeletonShimmer 1.5s ease-in-out infinite;
+        }
+        .skeleton-line.short { width: 40%; }
+        .skeleton-line.medium { width: 70%; }
+        .skeleton-line.long { width: 90%; }
+        .skeleton-line.title { height: 28px; width: 50%; margin-bottom: 16px; }
+        .skeleton-line.big { height: 40px; width: 60%; }
+
+        .skeleton-grid-2 {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+        @@media (max-width: 900px) { .skeleton-grid-2 { grid-template-columns: 1fr; } }
+        .skeleton-chart {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            padding: 28px;
+            height: 380px;
+            position: relative;
+            overflow: hidden;
+        }
+        .skeleton-chart::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+            animation: skeletonShimmer 1.5s ease-in-out infinite;
+        }
+
+        .skeleton-list {
+            background: var(--card);
+            backdrop-filter: var(--blur);
+            -webkit-backdrop-filter: var(--blur);
+            border-radius: 24px;
+            border: 1px solid var(--border);
+            padding: 28px;
+        }
+        .skeleton-transaction {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .skeleton-transaction:last-child { border-bottom: none; }
+        .skeleton-avatar {
+            width: 52px; height: 52px;
+            border-radius: 50%;
+            background: var(--skeleton-base);
+            position: relative;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .skeleton-avatar::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+            animation: skeletonShimmer 1.5s ease-in-out infinite;
+        }
+
+        @@keyframes skeletonShimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            pointer-events: none;
+        }
+        .toast {
+            background: var(--card);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 280px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            animation: toastIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto;
+        }
+        .toast.success { border-left: 4px solid var(--green); }
+        .toast.error { border-left: 4px solid var(--red); }
+        .toast.info { border-left: 4px solid var(--accent); }
+        .toast-icon { font-size: 1.5rem; flex-shrink: 0; }
+        .toast-content { flex: 1; }
+        .toast-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--text);
+            margin-bottom: 2px;
+        }
+        .toast-message {
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .toast-close {
+            background: none;
+            border: none;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 1.2rem;
+            padding: 4px;
+            transition: color 0.2s;
+        }
+        .toast-close:hover { color: var(--text); }
+        .toast.removing { animation: toastOut 0.3s ease-out forwards; }
+
+        @@keyframes toastIn {
+            from { opacity: 0; transform: translateX(100px) scale(0.8); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @@keyframes toastOut {
+            from { opacity: 1; transform: translateX(0) scale(1); }
+            to { opacity: 0; transform: translateX(100px) scale(0.8); }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 48px;
+            color: var(--muted);
+            font-size: 0.95rem;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        @@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @@keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        @@keyframes fadeInDown { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+        @@keyframes slideInLeft { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: translateX(0); } }
+        @@keyframes slideInRight { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+        @@keyframes slideUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        @@keyframes modalIn { from { opacity: 0; transform: scale(0.9) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        @@keyframes logoReveal { from { opacity: 0; transform: scale(0.8); letter-spacing: 0.2em; } to { opacity: 1; transform: scale(1); letter-spacing: -0.03em; } }
+        @@keyframes pulse { 0%, 100% { box-shadow: var(--glow); } 50% { box-shadow: 0 0 40px rgba(74, 143, 217, 0.6); } }
+        @@keyframes glow { 0%, 100% { filter: drop-shadow(0 0 8px currentColor); } 50% { filter: drop-shadow(0 0 20px currentColor); } }
+        @@keyframes shimmer { 0% { transform: translateX(-100%) rotate(45deg); } 100% { transform: translateX(100%) rotate(45deg); } }
+        @@keyframes barShimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+        @@keyframes chipPop { 0% { transform: scale(0.8); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        @@keyframes bounceIn { 0% { transform: scale(0); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        @@keyframes spin { to { transform: rotate(360deg); } }
+        @@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+        @@keyframes countUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .scroll-reveal {
+            opacity: 0;
+            transform: translateY(40px);
+            transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1), transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .scroll-reveal.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @@media (max-width: 900px) {
+            .header { flex-direction: column; align-items: center; }
+            .header-left { align-items: center; }
+            .header-right { justify-content: center; }
+            .logo { font-size: 3rem; }
+            .logo-sub { font-size: 0.6rem; }
+            .theme-chip[data-theme="dynasty"] { padding: 0 16px; font-size: 0.9rem; }
+            .filters { grid-template-columns: 1fr; }
+            .search-reset-row { grid-template-columns: 1fr; }
+            .form-grid { grid-template-columns: 1fr; }
+            .category-grid { grid-template-columns: 1fr; }
+            .skeleton-grid-2 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body class="theme-dark">
+    <canvas id="particles-canvas"></canvas>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <div class="container">
+        <div class="header">
+            <div class="header-left">
+                <div class="theme-chips">
+                    <button class="theme-chip active" data-theme="dark" onclick="setTheme('dark')" title="Тёмная">🌙</button>
+                    <button class="theme-chip" data-theme="light" onclick="setTheme('light')" title="Светлая">☀</button>
+                    <button class="theme-chip" data-theme="dynasty" onclick="setTheme('dynasty')" title="Династия">ДИНАААААСТИЯ</button>
+                </div>
+            </div>
+
+            <div class="header-center">
+                <div class="logo">Naga<span class="wa">wa</span></div>
+                <div class="logo-sub">все траты в одном месте</div>
+            </div>
+
+            <div class="header-right">
+                <a href="/Admin" class="btn btn-secondary admin-only">Админ-панель</a>
+                <button class="btn btn-success" onclick="openAddExpense()">+ Добавить операцию</button>
+                <button class="btn btn-icon" onclick="loadAnalytics()" title="Обновить" aria-label="Обновить">↻</button>
+                <button class="btn btn-logout" onclick="logout()" title="Выйти" aria-label="Выйти">
+                    <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="15.92" y1="16" x2="28.92" y2="16"/>
+                        <path d="M23.93,25v3h-16V4h16V7h2V3a1,1,0,0,0-1-1h-18a1,1,0,0,0-1,1V29a1,1,0,0,0,1,1h18a1,1,0,0,0,1-1V25Z"/>
+                        <line x1="28.92" y1="16" x2="24.92" y2="20"/>
+                        <line x1="28.92" y1="16" x2="24.92" y2="12"/>
+                        <line x1="24.92" y1="8.09" x2="24.92" y2="6.09"/>
+                        <line x1="24.92" y1="26" x2="24.92" y2="24"/>
+                    </svg>
+                </button>
             </div>
         </div>
-        <div class="sig-center">
-            <span>Naga<em>wa</em></span>
-            <div class="sub-center" id="subCenter" data-ru="все траты в одном месте" data-tt="барлык чыгымнар бер урында">все траты в одном месте</div>
-        </div>
-        <div class="meta">
-            <div><span data-ru="Альметьевск" data-tt="Әлмәт">Альметьевск</span> · <span id="live-date">--.--</span> · <span id="live-clock">--:--</span></div>
-        </div>
-    </div>
 
-    <div class="dynasty-quote" id="dynastyQuote">
-        <div class="quote-text">Первый миллион, я первый чемпион<br>и мне стянуло кожу ртом</div>
-        <div class="quote-author">— MADK1D × VILLIAN </div>
-    </div>
+        <div class="preset-row" id="presetRow">
+            <button class="preset-btn" onclick="setPreset('today', event)">Сегодня</button>
+            <button class="preset-btn" onclick="setPreset('yesterday', event)">Вчера</button>
+            <button class="preset-btn" onclick="setPreset('week', event)">Эта неделя</button>
+            <button class="preset-btn" onclick="setPreset('month', event)">Этот месяц</button>
+            <button class="preset-btn" onclick="setPreset('lastMonth', event)">Прошлый месяц</button>
+        </div>
 
-    <form method="post" class="filters">
-        <div class="fld">
-            <label for="startDate" data-ru="С даты" data-tt="Башлангыч дата">С даты</label>
-            <input type="text" id="startDate" name="StartDate" placeholder="дд.мм.гггг" class="date-input" value="@Model.StartDate?.ToString("dd.MM.yyyy")" readonly />
-        </div>
-        <div class="fld">
-            <label for="endDate" data-ru="По дату" data-tt="Ахыргы дата">По дату</label>
-            <input type="text" id="endDate" name="EndDate" placeholder="дд.мм.гггг" class="date-input" value="@Model.EndDate?.ToString("dd.MM.yyyy")" readonly />
-        </div>
-        <div class="fld chips-fld">
-            <label data-ru="Категория" data-tt="Төркем">Категория</label>
-            <div class="chips">
-                @{
-                    var cats = new List<(string val, string ru, string tt, string emoji)>
-                    {
-                        ("", "Все", "Барлыгы", "✦"),
-                        ("Еда", "Еда", "Азык-төлек", "🍕"),
-                        ("Транспорт", "Транспорт", "Транспорт", "🚌"),
-                        ("Развлечения", "Развлечения", "Күңел ачу", "🎬")
-                    };
-                    var current = Model.SelectedCategory ?? "";
-                }
-                @foreach (var c in cats)
-                {
-                    var isActive = c.val == current;
-                    <label class="chip @(isActive ? "active" : "")">
-                        <input type="radio" name="SelectedCategory" value="@c.val" @(isActive ? "checked" : "") />
-                        <span class="chip-emoji">@c.emoji</span><span data-ru="@c.ru" data-tt="@c.tt">@c.ru</span>
-                    </label>
-                }
+        <div class="filters">
+            <div class="filter-field">
+                <label>С даты</label>
+                <input type="date" id="filterStart" onchange="onFilterChange()" />
+            </div>
+            <div class="filter-field">
+                <label>По дату</label>
+                <input type="date" id="filterEnd" onchange="onFilterChange()" />
+            </div>
+            <div class="filter-field" style="grid-column: 1 / -1;">
+                <label>Категория</label>
+                <div class="chips-container" id="categoryChips">
+                    <button class="chip active" data-cat="" onclick="selectCategory(this)">
+                        <span>✦</span> <span>Все</span>
+                    </button>
+                    <button class="chip" data-cat="Еда" onclick="selectCategory(this)">
+                        <span>🍕</span> <span>Еда</span>
+                    </button>
+                    <button class="chip" data-cat="Транспорт" onclick="selectCategory(this)">
+                        <span>🚌</span> <span>Транспорт</span>
+                    </button>
+                    <button class="chip" data-cat="Развлечения" onclick="selectCategory(this)">
+                        <span>🎬</span> <span>Развлечения</span>
+                    </button>
+                    <button class="chip" data-cat="Здоровье" onclick="selectCategory(this)">
+                        <span>💊</span> <span>Здоровье</span>
+                    </button>
+                </div>
+            </div>
+            <div class="search-reset-row">
+                <div class="filter-field" style="margin-bottom:0;">
+                    <label>Поиск</label>
+                    <input type="text" id="filterSearch" placeholder="Название операции..." oninput="debounceSearch()" />
+                </div>
+                <div class="filter-field" style="margin-bottom:0;">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-secondary" onclick="resetFilters()" style="width:100%; height:48px; justify-content:center;">Сброс</button>
+                </div>
             </div>
         </div>
-        <button type="submit" class="go" data-ru="Построить" data-tt="Төзү">Построить</button>
-    </form>
 
-    @if (Model.Report != null && Model.Report.Expenses.Any())
-    {
-        var grouped = Model.Report.Expenses.GroupBy(e => e.Date.Date).OrderByDescending(g => g.Key);
-
-        <div class="block">
-            <div class="block-head">
-                <h2 data-ru="Записи за период" data-tt="Чор язмалары">Записи за период</h2>
-                <span class="count"><span data-ru="@totalOps записей" data-tt="@totalOps язма">@totalOps записей</span></span>
+        <div id="skeletonView" style="display:none;">
+            <div class="skeleton-container">
+                <div class="skeleton-card">
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line big"></div>
+                    <div class="skeleton-line medium"></div>
+                </div>
+                <div class="skeleton-card">
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line big"></div>
+                    <div class="skeleton-line medium"></div>
+                </div>
+                <div class="skeleton-card">
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line big"></div>
+                    <div class="skeleton-line medium"></div>
+                </div>
+                <div class="skeleton-card">
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line big"></div>
+                    <div class="skeleton-line medium"></div>
+                </div>
             </div>
-
-            @foreach (var group in grouped)
-            {
-                var dayTotal = group.Sum(e => e.Amount);
-                <div class="date-group">
-                    <div class="date-header">
-                        <h3>@group.Key.ToString("d MMMM", ru)</h3>
-                        <span class="total">-@dayTotal.ToString("N2", ru) ₽</span>
+            <div class="skeleton-grid-2">
+                <div class="skeleton-chart"></div>
+                <div class="skeleton-chart"></div>
+            </div>
+            <div class="skeleton-list">
+                <div class="skeleton-line title"></div>
+                <div class="skeleton-transaction">
+                    <div class="skeleton-avatar"></div>
+                    <div style="flex:1;">
+                        <div class="skeleton-line medium"></div>
+                        <div class="skeleton-line short"></div>
                     </div>
-                    @foreach (var e in group)
-                    {
-                        var d = e.Description ?? "";
-                        var logoFile = d.Contains("Пятёрочка", StringComparison.OrdinalIgnoreCase) ? "pyaterochka.png"
-                                    : d.Contains("Бристоль", StringComparison.OrdinalIgnoreCase) ? "bristol.png"
-                                    : d.Contains("Такси", StringComparison.OrdinalIgnoreCase) ? "yandex-taxi.png"
-                                    : d.Contains("Данияр", StringComparison.OrdinalIgnoreCase) || d.Contains("Кино", StringComparison.OrdinalIgnoreCase) ? "tinkoff.png"
-                                    : e.Category?.Name?.ToLower() == "транспорт" ? "yandex-taxi.png"
-                                    : e.Category?.Name?.ToLower() == "развлечения" ? "tinkoff.png"
-                                    : "bristol.png";
-                        var isPositive = e.Amount < 0;
-                        <div class="transaction" onclick="openDetails(@e.Id)" style="cursor:pointer">
-                            <img src="/images/@logoFile" alt="@e.Category?.Name" class="transaction-logo" onerror="this.style.display='none'" />
-                            <div class="info">
-                                <div class="name">@e.Description</div>
-                                <div class="category">@e.Category?.Name</div>
-                            </div>
-                            <div class="amount-block">
-                                <div class="amount" style="color: @(isPositive ? "var(--green)" : "var(--red)")">
-                                    @(isPositive ? "+" : "-")@Math.Abs(e.Amount).ToString("N2", ru) ₽
-                                </div>
-                                <div class="card" data-ru="Карта Nagawa" data-tt="Nagawa картасы">Карта Nagawa</div>
-                            </div>
-                        </div>
+                    <div class="skeleton-line short" style="width:80px;"></div>
+                </div>
+                <div class="skeleton-transaction">
+                    <div class="skeleton-avatar"></div>
+                    <div style="flex:1;">
+                        <div class="skeleton-line medium"></div>
+                        <div class="skeleton-line short"></div>
+                    </div>
+                    <div class="skeleton-line short" style="width:80px;"></div>
+                </div>
+                <div class="skeleton-transaction">
+                    <div class="skeleton-avatar"></div>
+                    <div style="flex:1;">
+                        <div class="skeleton-line medium"></div>
+                        <div class="skeleton-line short"></div>
+                    </div>
+                    <div class="skeleton-line short" style="width:80px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="error" class="error-box" style="display:none;"></div>
+
+        <div id="content" style="display:none;">
+            <div class="card" style="margin-bottom: 28px;">
+                <div class="card-header">
+                    <h2>Последние операции</h2>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button class="btn btn-secondary" onclick="downloadCSV()">⬇ CSV</button>
+                        <button class="btn btn-secondary" onclick="downloadPDF()">⬇ PDF</button>
+                    </div>
+                </div>
+                <div class="transactions-list" id="transactionsList"></div>
+                <button class="load-more hidden" id="loadMoreBtn" onclick="loadMore()">Показать ещё</button>
+            </div>
+
+            <div class="kpi-grid scroll-reveal">
+                <div class="kpi-card">
+                    <div class="kpi-label">Всего потрачено</div>
+                    <div class="kpi-value" id="totalSpent">0 ₽</div>
+                    <div class="kpi-sub" id="totalOps">0 операций</div>
+                    <div id="totalCompare"></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Средний чек</div>
+                    <div class="kpi-value" id="avgCheck">0 ₽</div>
+                    <div class="kpi-sub">на операцию</div>
+                    <div id="avgCompare"></div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Топ категория</div>
+                    <div class="kpi-value neutral small" id="topCategory">—</div>
+                    <div class="kpi-sub" id="topPercent">0% расходов</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Макс. операция</div>
+                    <div class="kpi-value small" id="maxExpense">0 ₽</div>
+                    <div class="kpi-sub" id="maxName">—</div>
+                </div>
+            </div>
+
+            <div class="grid-2 scroll-reveal">
+                <div class="card">
+                    <h2>Динамика расходов</h2>
+                    <div class="chart-container"><canvas id="lineChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <h2>По категориям</h2>
+                    <div class="chart-container"><canvas id="pieChart"></canvas></div>
+                </div>
+            </div>
+
+            <div class="card scroll-reveal" style="margin-bottom: 28px;">
+                <h2 style="margin-bottom: 20px;">Расходы по категориям</h2>
+                <div class="category-grid" id="categoryGrid"></div>
+            </div>
+
+            <div class="habits-section scroll-reveal">
+                <div class="section-title">Привычки расходов и инсайты</div>
+                <div id="habitsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="addExpenseModal" onclick="if(event.target===this)closeAddExpense()">
+        <div class="modal">
+            <button class="modal-close" onclick="closeAddExpense()">✕</button>
+            <h2>Добавить операцию</h2>
+            <form id="addExpenseForm">
+                <div class="form-field">
+                    <label>Сумма (₽)</label>
+                    <input type="number" id="expAmount" step="0.01" min="0.01" required placeholder="178.56" />
+                </div>
+                <div class="form-field">
+                    <label>Категория</label>
+                    <select id="expCategory" required>
+                        <option value="">Выберите</option>
+                        <option value="1">Еда</option>
+                        <option value="2">Транспорт</option>
+                        <option value="3">Развлечения</option>
+                        <option value="4">Здоровье</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label>Описание (кому оплата)</label>
+                    <input type="text" id="expDescription" required placeholder="Например: Пятёрочка" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-field">
+                        <label>Дата</label>
+                        <input type="date" id="expDate" required />
+                    </div>
+                    <div class="form-field">
+                        <label>Время</label>
+                        <input type="time" id="expTime" required />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success" style="width:100%; margin-top:8px; justify-content:center;">Добавить операцию</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="detailsModal" onclick="if(event.target===this)closeDetails()">
+        <div class="modal">
+            <button class="modal-close" onclick="closeDetails()">✕</button>
+            <h2 id="d-title">Детали операции</h2>
+            <div id="d-content"></div>
+        </div>
+    </div>
+
+        <audio id="soundClick" src="/sounds/click.mp3" preload="auto"></audio>
+    <audio id="soundSuccess" src="/sounds/success.mp3" preload="auto"></audio>
+    <audio id="soundHover" src="/sounds/hover.mp3" preload="auto"></audio>
+
+    <script>
+        var volClick = 0.3;
+        var volHover = 0.1;
+        var volSuccess = 0.4;
+
+        function playSound(audioId, volume) {
+            var audio = document.getElementById(audioId);
+            if (audio) {
+                audio.volume = volume;
+                audio.currentTime = 0;
+                audio.play().catch(function(e) {});
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var clickables = document.querySelectorAll('.btn, button, a, .chip, .category-card, .transaction-item, .preset-btn');
+            
+            clickables.forEach(function(el) {
+                el.addEventListener('mousedown', function() {
+                    playSound('soundClick', volClick);
+                });
+
+                el.addEventListener('mouseenter', function() {
+                    // playSound('soundHover', volHover); 
+                });
+            });
+        });
+    </script>
+
+    <script>
+        var AT_SIGN = String.fromCharCode(64);
+        var DOT = String.fromCharCode(46);
+
+        var token = localStorage.getItem('token');
+        var userRole = localStorage.getItem('userRole');
+        if (!token) window.location.href = '/Login';
+
+        var lineChart, pieChart;
+        var colors = ['#a8d4ff', '#ff4d4d', '#4caf50', '#f59e0b', '#8b5cf6', '#ec4899'];
+        var categoryImages = {
+            'Еда': '/images/food.png',
+            'Транспорт': '/images/transport.png',
+            'Развлечения': '/images/entertainment.png',
+            'Здоровье': '/images/health.png'
+        };
+        var categoryLogos = {
+            'Еда': 'pyaterochka.png',
+            'Транспорт': 'yandex-taxi.png',
+            'Развлечения': 'tinkoff.png',
+            'Здоровье': 'bristol.png'
+        };
+
+        if (userRole !== 'Admin') {
+            var adminBtns = document.querySelectorAll('.admin-only');
+            for (var i = 0; i < adminBtns.length; i++) {
+                adminBtns[i].style.display = 'none';
+            }
+        }
+
+        var canvas = document.getElementById('particles-canvas');
+        var ctx = canvas.getContext('2d');
+        var particles = [];
+        var currentTheme = 'dark';
+        var bloodDrips = [];
+        var currentExpenses = [];
+        var displayedCount = 10;
+        var PAGE_SIZE = 10;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function initParticles() {
+            particles = [];
+            var count = Math.floor(canvas.width / 15);
+            for (var i = 0; i < count; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    r: Math.random() * 2.5 + 0.5,
+                    d: Math.random() * 1.5 + 0.3,
+                    sway: Math.random() * 2 * Math.PI,
+                    swaySpeed: Math.random() * 0.02 + 0.005,
+                    opacity: Math.random() * 0.5 + 0.5
+                });
+            }
+            bloodDrips = [];
+            for (var j = 0; j < 40; j++) {
+                bloodDrips.push({
+                    x: Math.random() * canvas.width,
+                    y: -Math.random() * 300,
+                    length: Math.random() * 50 + 20,
+                    speed: Math.random() * 2.5 + 1,
+                    width: Math.random() * 4 + 1.5
+                });
+            }
+        }
+
+        function drawParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (currentTheme === 'dynasty') {
+                ctx.shadowColor = 'rgba(255, 0, 0, 0.7)';
+                ctx.shadowBlur = 10;
+                bloodDrips.forEach(function(d) {
+                    var gradient = ctx.createLinearGradient(d.x, d.y - d.length, d.x, d.y);
+                    gradient.addColorStop(0, 'rgba(120, 0, 0, 0)');
+                    gradient.addColorStop(1, 'rgba(200, 0, 0, 0.95)');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(d.x - d.width/2, d.y - d.length, d.width, d.length);
+                    ctx.beginPath();
+                    ctx.arc(d.x, d.y, d.width * 1.8, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(220, 0, 0, 0.95)';
+                    ctx.fill();
+                    d.y += d.speed;
+                    if (d.y > canvas.height + 50) {
+                        d.y = -d.length - Math.random() * 100;
+                        d.x = Math.random() * canvas.width;
                     }
-                </div>
+                });
+                ctx.shadowBlur = 0;
+            } else {
+                var color = currentTheme === 'light' ? 'rgba(168, 212, 255, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+                ctx.fillStyle = color;
+                ctx.shadowColor = 'rgba(168, 212, 255, 0.6)';
+                ctx.shadowBlur = 6;
+                particles.forEach(function(p) {
+                    ctx.globalAlpha = p.opacity;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    p.y += p.d;
+                    p.sway += p.swaySpeed;
+                    p.x += Math.sin(p.sway) * 0.5;
+                    if (p.y > canvas.height) { p.y = -5; p.x = Math.random() * canvas.width; p.opacity = Math.random() * 0.5 + 0.5; }
+                    if (p.x > canvas.width) p.x = 0;
+                    if (p.x < 0) p.x = canvas.width;
+                });
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
             }
-        </div>
 
-        <div class="block">
-            <div class="block-head">
-                <h2 data-ru="Разбивка по категориям" data-tt="Төркемнәр буенча бүленеш">Разбивка по категориям</h2>
-            </div>
-            <div class="split">
-                @foreach (var c in Model.Report.CategoryTotals)
-                {
-                    var catImg = c.Key.ToLower() switch
-                    {
-                        "еда" => "food.png",
-                        "транспорт" => "transport.png",
-                        "развлечения" => "entertainment.png",
-                        _ => "default.png"
-                    };
-                    var catValue = (int)c.Value;
-                    <div class="cell">
-                        <img src="/images/@catImg" alt="@c.Key" class="cell-bg" onerror="this.style.opacity='0.3'" />
-                        <div class="cell-overlay"></div>
-                        <div class="cell-content">
-                            <div class="k">@c.Key.ToUpper()</div>
-                            <div class="v counter" data-target="@catValue">0</div>
-                        </div>
-                    </div>
+            if (currentTheme === 'light') {
+                var icicleCount = Math.floor(canvas.width / 50);
+                for (var k = 0; k < icicleCount; k++) {
+                    var x = (k / icicleCount) * canvas.width + Math.sin(k) * 20;
+                    var length = 40 + Math.sin(k * 1.5) * 25;
+                    var width = 6 + Math.cos(k) * 3;
+                    var gradient = ctx.createLinearGradient(x, 0, x, length);
+                    gradient.addColorStop(0, 'rgba(168, 212, 255, 0.7)');
+                    gradient.addColorStop(1, 'rgba(168, 212, 255, 0.05)');
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.moveTo(x - width/2, 0);
+                    ctx.lineTo(x + width/2, 0);
+                    ctx.lineTo(x, length);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    var dripY = (Date.now() / 10 + k * 100) % (length + 30);
+                    if (dripY < length + 20) {
+                        var dripGradient = ctx.createRadialGradient(x, length + dripY, 0, x, length + dripY, 3);
+                        dripGradient.addColorStop(0, 'rgba(168, 212, 255, 0.9)');
+                        dripGradient.addColorStop(1, 'rgba(168, 212, 255, 0)');
+                        ctx.fillStyle = dripGradient;
+                        ctx.beginPath();
+                        ctx.arc(x, length + dripY, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 }
-            </div>
-        </div>
+            }
 
-        <div class="kpi-grid">
-            <div class="kpi">
-                <div class="kpi-label" data-ru="Расходы за период" data-tt="Чор чыгымнары">Расходы за период</div>
-                @{
-                    var int1 = (int)grandTotal;
-                    var frac1 = (int)Math.Round((grandTotal - int1) * 100);
-                }
-                <div class="kpi-value">
-                    <span class="int">@int1.ToString("N0", ru)</span><span class="frac">,@frac1.ToString("D2") ₽</span>
-                </div>
-                <div class="kpi-sub"><span data-ru="@totalOps операций" data-tt="@totalOps операция">@totalOps операций</span></div>
-            </div>
-
-            <div class="kpi">
-                <div class="kpi-label" data-ru="Средний чек" data-tt="Уртача чек">Средний чек</div>
-                @{
-                    var int2 = (int)avgCheck;
-                    var frac2 = (int)Math.Round((avgCheck - int2) * 100);
-                }
-                <div class="kpi-value">
-                    <span class="int">@int2.ToString("N0", ru)</span><span class="frac">,@frac2.ToString("D2") ₽</span>
-                </div>
-                <div class="kpi-sub" data-ru="в среднем на операцию" data-tt="уртача операциягә">в среднем на операцию</div>
-            </div>
-
-            <div class="kpi">
-                <div class="kpi-label" data-ru="Больше всего ушло на" data-tt="Иң күп китте">Больше всего ушло на</div>
-                @{
-                    var topCatKey = string.IsNullOrEmpty(topCat.Key) ? "—" : topCat.Key;
-                    var topCatValInt = (int)topCat.Value;
-                }
-                <div class="kpi-value-small">
-                    @topCatKey · <span class="int-sm">@topCatValInt.ToString("N0", ru)</span><span class="frac-sm"> ₽</span>
-                </div>
-                <div class="kpi-badge" data-ru="@topCatPct% от всех трат" data-tt="барлык чыгымнардан @topCatPct%">@topCatPct% от всех трат</div>
-            </div>
-
-            <div class="kpi">
-                <div class="kpi-label" data-ru="Максимальный чек" data-tt="Максималь чек">Максимальный чек</div>
-                @{
-                    var maxAmt = maxExpense?.Amount ?? 0;
-                    var int4 = (int)maxAmt;
-                    var frac4 = (int)Math.Round((maxAmt - int4) * 100);
-                    var maxDescText = maxExpense?.Description ?? "—";
-                    var maxLogo = maxDescText.Contains("Пятёрочка", StringComparison.OrdinalIgnoreCase) ? "pyaterochka.png"
-                        : maxDescText.Contains("Бристоль", StringComparison.OrdinalIgnoreCase) ? "bristol.png"
-                        : maxDescText.Contains("Такси", StringComparison.OrdinalIgnoreCase) ? "yandex-taxi.png"
-                        : maxDescText.Contains("Данияр", StringComparison.OrdinalIgnoreCase) ? "tinkoff.png"
-                        : "default.png";
-                }
-                <div class="kpi-value">
-                    <span class="int">@int4.ToString("N0", ru)</span><span class="frac">,@frac4.ToString("D2") ₽</span>
-                </div>
-                <div class="kpi-sub-with-logo">
-                    <img src="/images/@maxLogo" alt="" class="mini-logo" onerror="this.style.display='none'" />
-                    @maxDescText
-                </div>
-            </div>
-        </div>
-
-        <div class="download-section">
-            <a href="/Report/DownloadPdf?StartDate=@startStr&EndDate=@endStr&SelectedCategory=@catStr" 
-               class="download-btn" target="_blank">
-                <span class="download-icon">↓</span>
-                <span data-ru="Скачать отчёт PDF" data-tt="PDF хисапны йөкләү">Скачать отчёт PDF</span>
-            </a>
-        </div>
-    }
-    else if (Model.Report != null)
-    {
-        <div class="void" data-ru="— за выбранный период записей нет —" data-tt="— сайланган чорда язмалар юк —">— за выбранный период записей нет —</div>
-    }
-
-    <div class="colophon">
-        <span data-ru="ПМ.02 · Интеграция модулей · 2026" data-tt="ПМ.02 · Модульләр интеграциясе · 2026">ПМ.02 · Интеграция модулей · 2026</span>
-        <div class="colophon-right">
-            <button type="button" class="dynasty-btn" id="dynastyBtn">ДИНАСТИЯ</button>
-            <span class="who">Nagawa</span>
-        </div>
-    </div>
-</div>
-
-<div id="details-overlay" class="details-overlay" onclick="if(event.target===this)closeDetails()">
-    <div class="details-panel">
-        <button class="details-close" onclick="closeDetails()">‹</button>
-        <div class="details-icon" id="d-icon"></div>
-        <div class="details-title" id="d-title"></div>
-        <div class="details-time" id="d-time"></div>
-        <div class="details-amount" id="d-amount"></div>
-        <div class="details-status" id="d-status"></div>
-
-        <a href="https://t.me/naggavva" target="_blank" class="details-action">
-            <span class="action-icon">💬</span> <span data-ru="Чат с поддержкой" data-tt="Ярдәм чаты">Чат с поддержкой</span>
-        </a>
-        <a href="#" class="details-action" onclick="alert('Справка будет доступна позже'); return false;">
-            <span class="action-icon">📄</span> <span data-ru="Получить справку" data-tt="Белешмә алу">Получить справку</span>
-        </a>
-
-        <div class="details-section">
-            <div class="details-section-title" data-ru="Подробнее" data-tt="Тулырак">Подробнее</div>
-            <div class="details-row" id="d-pay-row"><span data-ru="Способ оплаты" data-tt="Түләү ысулы">Способ оплаты</span><strong id="d-pay"></strong></div>
-            <div class="details-row" id="d-status-row"><span data-ru="Статус" data-tt="Статус">Статус</span><strong id="d-status2"></strong></div>
-            <div class="details-row" id="d-cat-row"><span data-ru="Категория" data-tt="Төркем">Категория</span><strong id="d-cat"></strong></div>
-            <div class="details-row" id="d-mcc-row"><span>MCC</span><strong id="d-mcc"></strong></div>
-            <div class="details-row" id="d-phone-row"><span data-ru="Перевод с номера" data-tt="Номердан күчерү">Перевод с номера</span><strong id="d-phone"></strong></div>
-            <div class="details-row" id="d-bank-row"><span data-ru="Банк отправителя" data-tt="Җибәрүче банкы">Банк отправителя</span><strong id="d-bank"></strong></div>
-            <div class="details-row" id="d-op-row"><span data-ru="Код операции" data-tt="Операция коды">Код операции</span><strong id="d-op"></strong></div>
-        </div>
-    </div>
-</div>
-
-<div id="dynasty-overlay" class="dynasty-overlay" onclick="if(event.target===this)closeDynasty()">
-    <div class="dynasty-panel">
-        <button class="dynasty-close" onclick="closeDynasty()">✕</button>
-        <div class="dynasty-header">
-            <div class="dynasty-title">ДИНАСТИЯ</div>
-            <div class="dynasty-sub">MADK1D × VILLIAN</div>
-        </div>
-        <div class="dynasty-lyrics">
-            <p>Давалке МСК стреляю сиги — ковбой</p>
-            <p>Я kin'ю тебя точно так же, только чуть-чуть другой</p>
-            <p>Стеснялась всё снимать, окей, прикрой ебальник рукой</p>
-            <p>Я смотрю в зеркало всё так же, но не стану собой</p>
-            <p>Люблю Москву, но заебали все московские шалавы</p>
-            <p>В уродстве вижу красоту, в уродстве моя красота</p>
-            <p>Теперь на "вы", ведь ты давно уже не та</p>
-            <p>Давай я тебя порежу, а ты мне выстрелишь в лоб</p>
-            <p>Мы психопаты (whoa), флексим так, как будто завтра умрём</p>
-            <p>Но это вряд ли, поймал phew, и белый дым чё-то чернит потолок</p>
-            <p>На время завязал, теперь</p>
-            <p>Я курю так, как будто никогда не умел, чувство то, что я пиздец отупел</p>
-            <p>Ты не стреляешь, давай дам прицел, сумма большая, как будто я даун</p>
-            <p>Бро, не могу думать сегодня, ты всё ещё там, но не моя</p>
-            <p>Ты всё ещё тут, но там не я, мы делаем много, но, честно, я знаю, что буду непонят</p>
-            <p class="chorus">Династия!</p>
-            <p class="chorus">Первый миллион, я первый чемпион, и мне стянуло кожу ртом</p>
-            <p>Вильчинский знает толк в этом, мы снимем на iPhone</p>
-            <p>Концерты из Уфы, мы пишем это на Samson</p>
-            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
-            <p class="chorus">Я первый чемпион, и мне стянуло кожу ртом</p>
-            <p>creator знает толк в этом, мы снимем на iPhone (yeah)</p>
-            <p>Концерты из Москвы, мы пишем это на Samson</p>
-            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
-            <p>Я мог остаться тенью, и всё было бы так же</p>
-            <p>Но захотелось стучать выше этих многоэтажек</p>
-            <p>Моя хуйня стала mumble, так разбирай на цитаты</p>
-            <p>Твой друг чё, тоже стал рэпер? Но продаёт Золо-, а (whoa)</p>
-            <p>Прости, но я немного на другом</p>
-            <p>Если прощу тебя сейчас, то не прощу себя потом</p>
-            <p>Да, мой диагноз — ненормальный, но психолог может врать</p>
-            <p>Помню, показывал свой рэп, но тебе было наплевать</p>
-            <p>А что сейчас? Забавно, как ты просишь со мной фотку</p>
-            <p>Никакого meet and greet'а, максимум могу дать в глотку (м, а)</p>
-            <p>Для меня стало нормальным слить пол-ляма на футболку</p>
-            <p>Мой любимый рэпер в прошлом пиздит мои наработки (упс)</p>
-            <p class="chorus">Первый миллион, я первый чемпион, и мне стянуло кожу ртом</p>
-            <p>Вильчинский знает толк в этом, мы снимем на iPhone</p>
-            <p>Концерты из Уфы, мы пишем это на Samson</p>
-            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
-            <p class="chorus">Я первый чемпион, и мне стянуло кожу ртом</p>
-            <p>creator знает толк в этом, мы снимем на iPhone</p>
-            <p>Концерты из Москвы, мы пишем это на Samson</p>
-            <p>Я помню, мама говорила: "Выкинь нахуй микрофон"</p>
-        </div>
-    </div>
-</div>
-
-<script>
-const detailsData = {
-    @if (Model.Report != null)
-    {
-        @foreach (var e in Model.Report.Expenses)
-        {
-            var logoFile = e.Category?.Name?.ToLower() switch { "еда" => "bristol.png", "транспорт" => "yandex-taxi.png", "развлечения" => "tinkoff.png", _ => "default.png" };
-            var isPositive = e.Amount < 0;
-            @: @e.Id: {
-            @: title: @Json.Serialize(e.Description),
-            @: time: @Json.Serialize(e.Time ?? e.Date.ToString("d MMMM, HH:mm", ru)),
-            @: amount: @Math.Abs(e.Amount).ToString("0.00"),
-            @: positive: @(isPositive ? "true" : "false"),
-            @: status: @Json.Serialize(e.Status ?? "Выполнено"),
-            @: pay: @Json.Serialize(e.PayMethod ?? "Карта Nagawa"),
-            @: cat: @Json.Serialize(e.Category?.Name ?? "Прочее"),
-            @: mcc: @Json.Serialize(e.Mcc ?? ""),
-            @: phone: @Json.Serialize(e.SenderPhone ?? ""),
-            @: bank: @Json.Serialize(e.SenderBank ?? ""),
-            @: op: @Json.Serialize(e.OperationCode ?? ""),
-            @: logoFile: @Json.Serialize(logoFile)
-            @: },
+            requestAnimationFrame(drawParticles);
         }
-    }
-};
 
-function openDetails(id) {
-    const d = detailsData[id];
-    if (!d) return;
-    const iconEl = document.getElementById('d-icon');
-    iconEl.innerHTML = `<img src="/images/${d.logoFile}" style="width:100%;height:100%;border-radius:50%;object-fit:cover" />`;
-    document.getElementById('d-title').textContent = d.title;
-    document.getElementById('d-time').textContent = d.time;
-    const sign = d.positive ? '+' : '-';
-    document.getElementById('d-amount').textContent = sign + Number(d.amount).toLocaleString('ru-RU', {minimumFractionDigits:2}) + ' ₽';
-    document.getElementById('d-amount').style.color = d.positive ? 'var(--green)' : 'var(--ink)';
-    document.getElementById('d-status').textContent = d.status;
-    document.getElementById('d-pay').textContent = d.pay;
-    document.getElementById('d-status2').textContent = d.status;
-    document.getElementById('d-cat').textContent = d.cat;
-    document.getElementById('d-mcc').textContent = d.mcc || '—';
-    document.getElementById('d-mcc-row').style.display = d.mcc ? 'flex' : 'none';
-    document.getElementById('d-phone-row').style.display = d.phone ? 'flex' : 'none';
-    document.getElementById('d-bank-row').style.display = d.bank ? 'flex' : 'none';
-    document.getElementById('d-op-row').style.display = d.op ? 'flex' : 'none';
-    document.getElementById('d-phone').textContent = d.phone;
-    document.getElementById('d-bank').textContent = d.bank;
-    document.getElementById('d-op').textContent = d.op;
-    document.getElementById('details-overlay').classList.add('open');
-}
+        resizeCanvas();
+        initParticles();
+        drawParticles();
 
-function closeDetails() {
-    document.getElementById('details-overlay').classList.remove('open');
-}
-</script>
-
-<script>
-(function () {
-    const c = document.getElementById('snow-canvas');
-    const ctx = c.getContext('2d');
-    let w, h, flakes;
-
-    function resize() {
-        w = c.width = window.innerWidth;
-        h = c.height = window.innerHeight;
-        const count = Math.floor(w / 14);
-        flakes = Array.from({ length: count }, () => ({
-            x: Math.random() * w,
-            y: Math.random() * h,
-            r: Math.random() * 1.8 + 0.4,
-            d: Math.random() * 1 + 0.3,
-            sway: Math.random() * 2 * Math.PI
-        }));
-    }
-
-    function draw() {
-        ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.shadowColor = 'rgba(168,212,255,0.6)';
-        ctx.shadowBlur = 4;
-        for (const f of flakes) {
-            ctx.beginPath();
-            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            ctx.fill();
+        function setTheme(theme) {
+            currentTheme = theme;
+            document.body.className = 'theme-' + theme;
+            localStorage.setItem('theme', theme);
+            document.querySelectorAll('.theme-chip').forEach(function(c) { c.classList.remove('active'); });
+            var activeChip = document.querySelector('.theme-chip[data-theme="' + theme + '"]');
+            if (activeChip) activeChip.classList.add('active');
+            if (lineChart) loadAnalytics();
         }
-        update();
-        requestAnimationFrame(draw);
-    }
 
-    function update() {
-        for (const f of flakes) {
-            f.y += f.d;
-            f.sway += 0.01;
-            f.x += Math.sin(f.sway) * 0.4;
-            if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
-            if (f.x > w) f.x = 0;
-            if (f.x < 0) f.x = w;
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('userRole');
+            localStorage.removeItem('userEmail');
+            showToast('Выход выполнен', '', 'info');
+            setTimeout(function() { window.location.href = '/Login'; }, 800);
         }
-    }
 
-    resize();
-    window.addEventListener('resize', resize);
-    draw();
-})();
-</script>
-
-<script>
-(function() {
-    function updateClock() {
-        const now = new Date();
-        const options = { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false };
-        const dateOptions = { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit' };
-        const timeStr = now.toLocaleTimeString('ru-RU', options);
-        const dateStr = now.toLocaleDateString('ru-RU', dateOptions).replace(/\./g, '.').slice(0, 5);
-        const dateEl = document.getElementById('live-date');
-        const clockEl = document.getElementById('live-clock');
-        if (dateEl) dateEl.textContent = dateStr;
-        if (clockEl) clockEl.textContent = timeStr;
-    }
-    updateClock();
-    setInterval(updateClock, 1000);
-})();
-</script>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    if (typeof flatpickr !== 'undefined') {
-        flatpickr("#startDate", { locale: "ru", dateFormat: "d.m.Y", animate: true, position: "auto", disableMobile: true });
-        flatpickr("#endDate", { locale: "ru", dateFormat: "d.m.Y", animate: true, position: "auto", disableMobile: true });
-    }
-
-    const counters = document.querySelectorAll('.counter');
-    const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                const counter = entry.target;
-                const target = parseInt(counter.dataset.target);
-                const duration = 1500;
-                const start = performance.now();
-                function update(now) {
-                    const elapsed = now - start;
-                    const progress = Math.min(elapsed / duration, 1);
-                    const eased = 1 - Math.pow(1 - progress, 3);
-                    const current = Math.floor(eased * target);
-                    counter.textContent = current.toLocaleString('ru-RU');
-                    if (progress < 1) requestAnimationFrame(update);
-                    else counter.textContent = target.toLocaleString('ru-RU');
+        function showToast(title, message, type) {
+            type = type || 'success';
+            var container = document.getElementById('toastContainer');
+            var toast = document.createElement('div');
+            toast.className = 'toast ' + type;
+            var icons = { success: '✓', error: '✕', info: 'ℹ' };
+            toast.innerHTML = '<div class="toast-icon">' + (icons[type] || '✓') + '</div>' +
+                '<div class="toast-content">' +
+                '<div class="toast-title">' + title + '</div>' +
+                (message ? '<div class="toast-message">' + message + '</div>' : '') +
+                '</div>' +
+                '<button class="toast-close">✕</button>';
+            container.appendChild(toast);
+            var closeBtn = toast.querySelector('.toast-close');
+            closeBtn.addEventListener('click', function() {
+                toast.classList.add('removing');
+                setTimeout(function() { if (toast.parentElement) toast.remove(); }, 300);
+            });
+            setTimeout(function() {
+                if (toast.parentElement) {
+                    toast.classList.add('removing');
+                    setTimeout(function() { if (toast.parentElement) toast.remove(); }, 300);
                 }
-                requestAnimationFrame(update);
-                observer.unobserve(counter);
+            }, 3500);
+        }
+
+        function animateValue(el, start, end, duration, suffix, decimals) {
+            suffix = suffix || ' ₽';
+            decimals = decimals === undefined ? 2 : decimals;
+            var startTime = performance.now();
+            function update(currentTime) {
+                var elapsed = currentTime - startTime;
+                var progress = Math.min(elapsed / duration, 1);
+                var eased = 1 - Math.pow(1 - progress, 3);
+                var current = start + (end - start) * eased;
+                el.textContent = current.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + suffix;
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            requestAnimationFrame(update);
+        }
+
+        function setPreset(preset, e) {
+            document.querySelectorAll('.preset-btn').forEach(function(b) { b.classList.remove('active'); });
+            if (e && e.target) e.target.classList.add('active');
+
+            var now = new Date();
+            var start = document.getElementById('filterStart');
+            var end = document.getElementById('filterEnd');
+
+            function fmt(d) { return d.toISOString().split('T')[0]; }
+
+            if (preset === 'today') {
+                start.value = fmt(now);
+                end.value = fmt(now);
+            } else if (preset === 'yesterday') {
+                var y = new Date(now); y.setDate(now.getDate() - 1);
+                start.value = fmt(y);
+                end.value = fmt(y);
+            } else if (preset === 'week') {
+                var day = now.getDay();
+                var diff = day === 0 ? 6 : day - 1;
+                var monday = new Date(now); monday.setDate(now.getDate() - diff);
+                start.value = fmt(monday);
+                end.value = fmt(now);
+            } else if (preset === 'month') {
+                start.value = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+                end.value = fmt(now);
+            } else if (preset === 'lastMonth') {
+                start.value = fmt(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                end.value = fmt(new Date(now.getFullYear(), now.getMonth(), 0));
+            }
+            loadAnalytics();
+        }
+
+        function selectCategory(el) {
+            document.querySelectorAll('.chip').forEach(function(c) { c.classList.remove('active'); });
+            el.classList.add('active');
+            document.querySelectorAll('.preset-btn').forEach(function(b) { b.classList.remove('active'); });
+            loadAnalytics();
+        }
+        function getSelectedCategory() {
+            var active = document.querySelector('.chip.active');
+            return active ? active.dataset.cat : '';
+        }
+
+        function debounceSearch() {
+            clearTimeout(window._searchTimeout);
+            window._searchTimeout = setTimeout(loadAnalytics, 400);
+        }
+
+        function onFilterChange() {
+            document.querySelectorAll('.preset-btn').forEach(function(b) { b.classList.remove('active'); });
+            loadAnalytics();
+        }
+
+        function resetFilters() {
+            document.getElementById('filterStart').value = '';
+            document.getElementById('filterEnd').value = '';
+            document.querySelectorAll('.chip').forEach(function(c) { c.classList.remove('active'); });
+            var allChip = document.querySelector('.chip[data-cat=""]');
+            if (allChip) allChip.classList.add('active');
+            document.querySelectorAll('.preset-btn').forEach(function(b) { b.classList.remove('active'); });
+            document.getElementById('filterSearch').value = '';
+            loadAnalytics();
+        }
+
+        function showSkeletons() {
+            document.getElementById('content').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('skeletonView').style.display = 'block';
+        }
+
+        function hideSkeletons() {
+            document.getElementById('skeletonView').style.display = 'none';
+        }
+
+        function getCategoryName(e) {
+            if (e.category && e.category.name) return e.category.name;
+            return 'Прочее';
+        }
+
+        function renderTransactions() {
+            var transList = document.getElementById('transactionsList');
+            transList.innerHTML = '';
+            var toShow = currentExpenses.slice(0, displayedCount);
+            toShow.forEach(function(e, idx) {
+                var d = new Date(e.date);
+                var catName = getCategoryName(e);
+                var logo = categoryLogos[catName] || getLogo(e.description, catName);
+                var item = document.createElement('div');
+                item.className = 'transaction-item';
+                item.style.animationDelay = (idx * 0.05) + 's';
+                item.onclick = function() { openDetails(e); };
+                item.innerHTML = '<img src="/images/' + logo + '" class="transaction-logo" onerror="this.style.display=\'none\'" />' +
+                    '<div class="transaction-info">' +
+                    '<div class="transaction-name">' + (e.description || '—') + '</div>' +
+                    '<div class="transaction-meta">' + catName + ' · ' + d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}) + '</div>' +
+                    '</div>' +
+                    '<div class="transaction-amount">-' + Math.abs(e.amount).toFixed(2) + ' ₽</div>';
+                transList.appendChild(item);
+            });
+            var loadMoreBtn = document.getElementById('loadMoreBtn');
+            if (displayedCount < currentExpenses.length) {
+                loadMoreBtn.classList.remove('hidden');
+            } else {
+                loadMoreBtn.classList.add('hidden');
+            }
+        }
+
+        function loadMore() {
+            displayedCount += PAGE_SIZE;
+            renderTransactions();
+        }
+
+        async function loadAnalytics() {
+            showSkeletons();
+            displayedCount = PAGE_SIZE;
+
+            try {
+                var params = new URLSearchParams();
+                var start = document.getElementById('filterStart').value;
+                var end = document.getElementById('filterEnd').value;
+                var cat = getSelectedCategory();
+                var search = document.getElementById('filterSearch').value;
+
+                if (start) params.append('startDate', start);
+                if (end) params.append('endDate', end);
+                if (cat) params.append('category', cat);
+                if (search) params.append('search', search);
+
+                var res = await fetch('http://localhost:5024/api/Expenses?' + params.toString(), {
+                    method: 'GET',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+
+                if (!res.ok) throw new Error('ExpensesModule недоступен (HTTP ' + res.status + ')');
+
+                var expenses = await res.json();
+                currentExpenses = expenses;
+
+                if (expenses.length === 0) {
+                    hideSkeletons();
+                    document.getElementById('content').style.display = 'block';
+                    document.getElementById('totalSpent').textContent = '0 ₽';
+                    document.getElementById('totalOps').textContent = '0 операций';
+                    document.getElementById('avgCheck').textContent = '0 ₽';
+                    document.getElementById('topCategory').textContent = '—';
+                    document.getElementById('topPercent').textContent = 'Добавьте первую операцию';
+                    document.getElementById('maxExpense').textContent = '0 ₽';
+                    document.getElementById('maxName').textContent = '—';
+                    document.getElementById('totalCompare').innerHTML = '';
+                    document.getElementById('avgCompare').innerHTML = '';
+                    document.getElementById('categoryGrid').innerHTML = '<div class="empty-state">Нет операций</div>';
+                    document.getElementById('habitsList').innerHTML = '<div class="empty-state">Добавьте первую операцию</div>';
+                    document.getElementById('transactionsList').innerHTML = '<div class="empty-state">Нет операций</div>';
+                    document.getElementById('loadMoreBtn').classList.add('hidden');
+                    if (lineChart) lineChart.destroy();
+                    if (pieChart) pieChart.destroy();
+                    return;
+                }
+
+                var totalSpent = expenses.reduce(function(s, e) { return s + Math.abs(e.amount); }, 0);
+                var avgCheck = totalSpent / expenses.length;
+                var maxExp = expenses.reduce(function(m, e) { return Math.abs(e.amount) > Math.abs(m.amount) ? e : m; }, expenses[0]);
+
+                var byCategory = {};
+                expenses.forEach(function(e) {
+                    var catKey = getCategoryName(e);
+                    if (!byCategory[catKey]) byCategory[catKey] = { total: 0, count: 0 };
+                    byCategory[catKey].total += Math.abs(e.amount);
+                    byCategory[catKey].count++;
+                });
+                var catArray = Object.keys(byCategory).map(function(name) {
+                    return { name: name, total: byCategory[name].total, count: byCategory[name].count };
+                }).sort(function(a, b) { return b.total - a.total; });
+
+                var byDate = {};
+                expenses.forEach(function(e) {
+                    var d = new Date(e.date).toISOString().split('T')[0];
+                    if (!byDate[d]) byDate[d] = 0;
+                    byDate[d] += Math.abs(e.amount);
+                });
+                var dateArray = Object.keys(byDate).map(function(date) {
+                    return { date: date, total: byDate[date] };
+                }).sort(function(a, b) { return a.date.localeCompare(b.date); });
+
+                animateValue(document.getElementById('totalSpent'), 0, totalSpent, 1500);
+                document.getElementById('totalOps').textContent = expenses.length + ' операций';
+                animateValue(document.getElementById('avgCheck'), 0, avgCheck, 1500);
+                document.getElementById('topCategory').textContent = catArray[0].name;
+                document.getElementById('topPercent').textContent = ((catArray[0].total / totalSpent) * 100).toFixed(1) + '% расходов';
+                animateValue(document.getElementById('maxExpense'), 0, Math.abs(maxExp.amount), 1500);
+                document.getElementById('maxName').textContent = maxExp.description || '—';
+
+                var prevPeriod = getPreviousPeriod(start, end);
+                var prevExpenses = await getExpensesForPeriod(prevPeriod.start, prevPeriod.end, cat, search);
+                var prevTotal = prevExpenses.reduce(function(s, e) { return s + Math.abs(e.amount); }, 0);
+                var prevAvg = prevExpenses.length > 0 ? prevTotal / prevExpenses.length : 0;
+
+                renderCompare('totalCompare', totalSpent, prevTotal);
+                renderCompare('avgCompare', avgCheck, prevAvg);
+
+                var isDark = currentTheme === 'dark' || currentTheme === 'dynasty';
+                var gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+                var tickColor = isDark ? 'rgba(232,238,245,0.5)' : 'rgba(0,0,0,0.5)';
+
+                if (lineChart) lineChart.destroy();
+                lineChart = new Chart(document.getElementById('lineChart').getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: dateArray.map(function(d) { return new Date(d.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); }),
+                        datasets: [{
+                            label: 'Расходы',
+                            data: dateArray.map(function(d) { return d.total; }),
+                            borderColor: '#a8d4ff',
+                            backgroundColor: 'rgba(168, 212, 255, 0.1)',
+                            tension: 0.4, fill: true,
+                            pointRadius: 5, pointBackgroundColor: '#a8d4ff',
+                            pointHoverRadius: 8, pointHoverBackgroundColor: '#fff'
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { beginAtZero: true, ticks: { color: tickColor, callback: function(v) { return v + ' ₽'; } }, grid: { color: gridColor } },
+                            x: { ticks: { color: tickColor }, grid: { color: gridColor } }
+                        },
+                        animation: { duration: 1500, easing: 'easeOutQuart' }
+                    }
+                });
+
+                if (pieChart) pieChart.destroy();
+                pieChart = new Chart(document.getElementById('pieChart').getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: catArray.map(function(c) { return c.name; }),
+                        datasets: [{ data: catArray.map(function(c) { return c.total; }), backgroundColor: colors, borderWidth: 0, hoverOffset: 15 }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, font: { size: 11 }, color: tickColor } } },
+                        animation: { duration: 1500, easing: 'easeOutBounce' }
+                    }
+                });
+
+                var catGrid = document.getElementById('categoryGrid');
+                catGrid.innerHTML = '';
+                catArray.forEach(function(c, idx) {
+                    var percent = (c.total / totalSpent) * 100;
+                    var img = categoryImages[c.name] || '/images/food.png';
+                    var card = document.createElement('div');
+                    card.className = 'category-card';
+                    card.innerHTML = '<div class="category-card-bg" style="background-image: url(\'' + img + '\')"></div>' +
+                        '<div class="category-card-overlay"></div>' +
+                        '<div class="category-card-percent">' + percent.toFixed(1) + '%</div>' +
+                        '<div class="category-card-content">' +
+                        '<div class="category-card-name">' + c.name + '</div>' +
+                        '<div class="category-card-amount counter-amount" data-target="' + c.total + '">0 <span>₽</span></div>' +
+                        '</div>';
+                    catGrid.appendChild(card);
+                });
+
+                setTimeout(function() {
+                    document.querySelectorAll('.counter-amount').forEach(function(el) {
+                        var target = parseFloat(el.dataset.target);
+                        var startTime = performance.now();
+                        function upd(t) {
+                            var p = Math.min((t - startTime) / 1200, 1);
+                            var e = 1 - Math.pow(1 - p, 3);
+                            el.innerHTML = (target * e).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' <span>₽</span>';
+                            if (p < 1) requestAnimationFrame(upd);
+                        }
+                        requestAnimationFrame(upd);
+                    });
+                }, 100);
+
+                var habits = detectHabits(expenses, totalSpent);
+                var habitsList = document.getElementById('habitsList');
+                habitsList.innerHTML = '';
+                if (habits.length === 0) {
+                    habitsList.innerHTML = '<div class="empty-state">Недостаточно данных</div>';
+                } else {
+                    habits.forEach(function(h, idx) {
+                        var item = document.createElement('div');
+                        item.className = 'habit-item';
+                        item.style.animationDelay = (idx * 0.08) + 's';
+                        item.innerHTML = '<div class="habit-icon">' + h.icon + '</div>' +
+                            '<div class="habit-info">' +
+                            '<div class="habit-name">' + h.name + '</div>' +
+                            '<div class="habit-desc">' + h.desc + '</div>' +
+                            '<div class="habit-bar"><div class="habit-bar-fill" data-width="' + h.percent + '"></div></div>' +
+                            (h.insight ? '<div class="habit-insight">💡 ' + h.insight + '</div>' : '') +
+                            '</div>' +
+                            '<div class="habit-percent counter-percent" data-target="' + h.percent + '">0%</div>';
+                        habitsList.appendChild(item);
+                    });
+                    setTimeout(function() {
+                        document.querySelectorAll('.habit-bar-fill').forEach(function(el) {
+                            el.style.width = el.dataset.width + '%';
+                        });
+                        document.querySelectorAll('.counter-percent').forEach(function(el) {
+                            var target = parseFloat(el.dataset.target);
+                            var startTime = performance.now();
+                            function upd(t) {
+                                var p = Math.min((t - startTime) / 1200, 1);
+                                var e = 1 - Math.pow(1 - p, 3);
+                                el.textContent = (target * e).toFixed(1) + '%';
+                                if (p < 1) requestAnimationFrame(upd);
+                            }
+                            requestAnimationFrame(upd);
+                        });
+                    }, 300);
+                }
+
+                renderTransactions();
+
+                hideSkeletons();
+                document.getElementById('content').style.display = 'block';
+            } catch (err) {
+                hideSkeletons();
+                document.getElementById('error').textContent = err.message;
+                document.getElementById('error').style.display = 'block';
+            }
+        }
+
+        function getPreviousPeriod(start, end) {
+            var today = new Date();
+            var startDate, endDate;
+            if (start && end) {
+                var s = new Date(start);
+                var e = new Date(end);
+                var days = Math.floor((e - s) / (1000 * 60 * 60 * 24)) + 1;
+                endDate = new Date(s);
+                endDate.setDate(endDate.getDate() - 1);
+                startDate = new Date(endDate);
+                startDate.setDate(startDate.getDate() - days + 1);
+            } else {
+                endDate = new Date(today.getFullYear(), today.getMonth(), 0);
+                startDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            }
+            return {
+                start: startDate.toISOString().split('T')[0],
+                end: endDate.toISOString().split('T')[0]
+            };
+        }
+
+        async function getExpensesForPeriod(start, end, category, search) {
+            try {
+                var params = new URLSearchParams();
+                if (start) params.append('startDate', start);
+                if (end) params.append('endDate', end);
+                if (category) params.append('category', category);
+                if (search) params.append('search', search);
+                var res = await fetch('http://localhost:5024/api/Expenses?' + params.toString(), {
+                    method: 'GET',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (!res.ok) return [];
+                return await res.json();
+            } catch (e) { return []; }
+        }
+
+        function renderCompare(containerId, current, previous) {
+            var container = document.getElementById(containerId);
+            if (previous === 0) {
+                container.innerHTML = '';
+                return;
+            }
+            var change = ((current - previous) / previous) * 100;
+            var isUp = change > 0;
+            var arrow = isUp ? '↑' : '↓';
+            var cls = isUp ? 'up' : 'down';
+            var label = 'На ' + Math.abs(change).toFixed(0) + '% ' + (isUp ? 'больше' : 'меньше');
+            container.innerHTML = '<div class="kpi-compare ' + cls + '">' + arrow + ' ' + label + '</div>';
+        }
+
+        function getLogo(desc, cat) {
+            if (!desc) desc = '';
+            var d = desc.toLowerCase();
+            if (d.indexOf('пятёр') !== -1 || d.indexOf('pyater') !== -1) return 'pyaterochka.png';
+            if (d.indexOf('брист') !== -1 || d.indexOf('bristol') !== -1) return 'bristol.png';
+            if (d.indexOf('такси') !== -1 || d.indexOf('taxi') !== -1 || d.indexOf('yandex') !== -1) return 'yandex-taxi.png';
+            if (cat && cat.toLowerCase() === 'транспорт') return 'yandex-taxi.png';
+            if (cat && cat.toLowerCase() === 'развлечения') return 'tinkoff.png';
+            return 'bristol.png';
+        }
+
+        function detectHabits(expenses, total) {
+            var habits = [];
+            if (total === 0) return habits;
+            var byCategory = {};
+            expenses.forEach(function(e) {
+                var cat = getCategoryName(e);
+                if (!byCategory[cat]) byCategory[cat] = { total: 0, count: 0 };
+                byCategory[cat].total += Math.abs(e.amount);
+                byCategory[cat].count++;
+            });
+            var icons = { 'Еда': '🍽', 'Транспорт': '🚗', 'Развлечения': '🎭', 'Здоровье': '💊', 'Прочее': '📦' };
+
+            Object.keys(byCategory).forEach(function(cat) {
+                var data = byCategory[cat];
+                var percent = (data.total / total) * 100;
+                if (percent >= 5) {
+                    var insight = '';
+                    if (percent > 50) {
+                        var saveAmount = (data.total * 0.1).toFixed(2);
+                        insight = 'Вы тратите ' + percent.toFixed(0) + '% бюджета на "' + cat + '". Попробуйте сократить на 10% — сэкономите ' + saveAmount + ' ₽';
+                    } else if (percent < 10 && data.count > 2) {
+                        insight = 'Редкая категория "' + cat + '" — всего ' + percent.toFixed(1) + '% бюджета';
+                    }
+                    habits.push({
+                        icon: icons[cat] || '📦',
+                        name: getHabitName(cat),
+                        desc: data.count + ' операций на ' + data.total.toFixed(2) + ' ₽',
+                        percent: percent,
+                        insight: insight
+                    });
+                }
+            });
+
+            var morning = expenses.filter(function(e) { var h = new Date(e.date).getHours(); return h >= 5 && h < 12; });
+            var evening = expenses.filter(function(e) { return new Date(e.date).getHours() >= 18; });
+            if (morning.length > 0) {
+                var mTotal = morning.reduce(function(s, e) { return s + Math.abs(e.amount); }, 0);
+                var mPercent = (mTotal / total) * 100;
+                var mInsight = '';
+                if (mPercent > 40) {
+                    mInsight = 'Утренние траты составляют ' + mPercent.toFixed(0) + '% — возможно, стоит планировать завтрак дома';
+                }
+                habits.push({ icon: '🌅', name: 'Утренние покупки', desc: morning.length + ' операций до полудня', percent: mPercent, insight: mInsight });
+            }
+            if (evening.length > 0) {
+                var eTotal = evening.reduce(function(s, e) { return s + Math.abs(e.amount); }, 0);
+                var ePercent = (eTotal / total) * 100;
+                var eInsight = '';
+                if (ePercent > 50) {
+                    eInsight = 'Вечерние траты — ' + ePercent.toFixed(0) + '% бюджета. Попробуйте ограничить импульсивные покупки после 18:00';
+                }
+                habits.push({ icon: '🌙', name: 'Вечерние траты', desc: evening.length + ' операций после 18:00', percent: ePercent, insight: eInsight });
+            }
+            return habits.sort(function(a, b) { return b.percent - a.percent; });
+        }
+
+        function getHabitName(cat) {
+            var names = { 'Еда': 'Регулярные покупки еды', 'Транспорт': 'Частые поездки', 'Развлечения': 'Траты на досуг', 'Здоровье': 'Забота о здоровье', 'Прочее': 'Прочие расходы' };
+            return names[cat] || 'Расходы: ' + cat;
+        }
+
+        function downloadCSV() {
+            if (currentExpenses.length === 0) {
+                showToast('Нет данных', 'Нечего экспортировать', 'error');
+                return;
+            }
+
+            var headers = ['Дата', 'Время', 'Описание', 'Категория', 'Сумма', 'Способ оплаты', 'Статус'];
+            var rows = currentExpenses.map(function(e) {
+                var d = new Date(e.date);
+                return [
+                    d.toLocaleDateString('ru-RU'),
+                    d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+                    e.description || '',
+                    getCategoryName(e),
+                    (-Math.abs(e.amount)).toFixed(2),
+                    e.payMethod || 'Карта Nagawa',
+                    e.status || 'Выполнено'
+                ];
+            });
+
+            var csv = '\uFEFF';
+            csv += headers.join(';') + '\n';
+            rows.forEach(function(row) {
+                csv += row.map(function(cell) { return '"' + String(cell).replace(/"/g, '""') + '"'; }).join(';') + '\n';
+            });
+
+            var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'nagawa-expenses-' + new Date().toISOString().split('T')[0] + '.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV скачан', 'Таблица сохранена на устройство', 'success');
+        }
+
+        function downloadPDF() {
+            if (currentExpenses.length === 0) {
+                showToast('Нет данных', 'Нечего экспортировать', 'error');
+                return;
+            }
+
+            try {
+                var totalSpent = currentExpenses.reduce(function(s, e) { return s + Math.abs(e.amount); }, 0);
+                var avgCheck = totalSpent / currentExpenses.length;
+                var maxExp = currentExpenses.reduce(function(m, e) { return Math.abs(e.amount) > Math.abs(m.amount) ? e : m; }, currentExpenses[0]);
+
+                var startFilter = document.getElementById('filterStart').value;
+                var endFilter = document.getElementById('filterEnd').value;
+                var catFilter = getSelectedCategory();
+
+                var userEmail = localStorage.getItem('userEmail') || 'Пользователь';
+                var displayName = userEmail.split('@@')[0];
+                if (displayName.length > 1) {
+                    displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+                }
+
+                var periodText = '';
+                if (startFilter && endFilter) {
+                    periodText = new Date(startFilter).toLocaleDateString('ru-RU') + ' - ' + new Date(endFilter).toLocaleDateString('ru-RU');
+                } else if (startFilter) {
+                    periodText = 'с ' + new Date(startFilter).toLocaleDateString('ru-RU');
+                } else if (endFilter) {
+                    periodText = 'по ' + new Date(endFilter).toLocaleDateString('ru-RU');
+                } else {
+                    periodText = 'За все время';
+                }
+
+                var byCategory = {};
+                currentExpenses.forEach(function(e) {
+                    var cat = getCategoryName(e);
+                    if (!byCategory[cat]) byCategory[cat] = { total: 0, count: 0 };
+                    byCategory[cat].total += Math.abs(e.amount);
+                    byCategory[cat].count++;
+                });
+                var catArray = Object.keys(byCategory).map(function(name) {
+                    return { name: name, total: byCategory[name].total, count: byCategory[name].count };
+                }).sort(function(a, b) { return b.total - a.total; });
+
+                var html = '<html><head><title>Отчет ' + displayName + '</title><style>' +
+                    '@@page { size: A4; margin: 0; }' +
+                    'body { font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1a2e; margin: 0; padding: 20mm; line-height: 1.5; font-size: 13px; display: flex; flex-direction: column; min-height: 100vh; box-sizing: border-box; }' +
+                    '.content-wrapper { flex: 1; }' +
+                    '.header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #4a8fd9; padding-bottom: 15px; margin-bottom: 25px; }' +
+                    '.header h1 { font-size: 24px; margin: 0; color: #1a1a2e; font-weight: 800; letter-spacing: -0.5px; }' +
+                    '.header h1 span { color: #4a8fd9; }' +
+                    '.header .meta { text-align: right; font-size: 11px; color: #6b7280; }' +
+                    'h2 { font-size: 16px; margin: 25px 0 12px 0; color: #1a1a2e; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }' +
+                    'table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 12px; }' +
+                    'th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e5e7eb; }' +
+                    'th { background: #f9fafb; color: #6b7280; font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }' +
+                    'td.right, th.right { text-align: right; }' +
+                    'tr:hover { background: #f9fafb; }' +
+                    '.amount { color: #ef4444; font-weight: 600; }' +
+                    '.footer { margin-top: auto; padding-top: 20px; font-size: 10px; color: #9ca3af; text-align: center; width: 100%; }' +
+                    '</style></head><body>';
+
+                html += '<div class="content-wrapper">';
+                
+                html += '<div class="header">';
+                html += '<h1>Naga<span>wa</span> <span style="font-weight: 300; color: #6b7280; font-size: 18px; margin-left: 10px;">| Отчет по расходам</span></h1>';
+                html += '<div class="meta">';
+                html += '<strong>Пользователь:</strong> ' + displayName + '<br>';
+                html += '<strong>Дата:</strong> ' + new Date().toLocaleString('ru-RU');
+                html += '</div></div>';
+
+                html += '<p style="color: #6b7280; font-size: 12px; margin-bottom: 20px;"><strong>Период:</strong> ' + periodText + ' &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Категория:</strong> ' + (catFilter || 'Все') + '</p>';
+
+                html += '<h2>Сводка</h2>';
+                html += '<table><tbody>';
+                html += '<tr><td style="color:#6b7280; font-weight:600;">Общая сумма</td><td class="right amount">-' + totalSpent.toFixed(2) + ' ₽</td></tr>';
+                html += '<tr><td style="color:#6b7280; font-weight:600;">Количество операций</td><td class="right" style="font-weight:bold;">' + currentExpenses.length + '</td></tr>';
+                html += '<tr><td style="color:#6b7280; font-weight:600;">Средний чек</td><td class="right amount">-' + avgCheck.toFixed(2) + ' ₽</td></tr>';
+                html += '<tr><td style="color:#6b7280; font-weight:600;">Максимальная операция</td><td class="right amount">-' + Math.abs(maxExp.amount).toFixed(2) + ' ₽ (' + (maxExp.description || '-') + ')</td></tr>';
+                html += '</tbody></table>';
+
+                html += '<h2>Разбивка по категориям</h2>';
+                html += '<table><thead><tr><th>Категория</th><th class="right">Сумма</th><th class="right">Доля</th></tr></thead><tbody>';
+                catArray.forEach(function(c) {
+                    var percent = ((c.total / totalSpent) * 100).toFixed(1) + '%';
+                    html += '<tr><td style="font-weight:600;">' + c.name + '</td><td class="right amount">-' + c.total.toFixed(2) + ' ₽</td><td class="right" style="font-weight:600;">' + percent + '</td></tr>';
+                });
+                html += '</tbody></table>';
+
+                html += '<h2>Транзакции</h2>';
+                html += '<table><thead><tr><th>Дата</th><th>Время</th><th>Описание</th><th>Категория</th><th class="right">Сумма</th></tr></thead><tbody>';
+                currentExpenses.forEach(function(e) {
+                    var d = new Date(e.date);
+                    var dateStr = d.toLocaleDateString('ru-RU');
+                    var timeStr = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    html += '<tr><td>' + dateStr + '</td><td>' + timeStr + '</td><td style="font-weight:600;">' + (e.description || '-') + '</td><td style="color:#6b7280;">' + getCategoryName(e) + '</td><td class="right amount">-' + Math.abs(e.amount).toFixed(2) + ' ₽</td></tr>';
+                });
+                html += '</tbody></table>';
+
+                html += '</div>';
+                html += '<div class="footer">Сформировано в системе Nagawa · ' + new Date().getFullYear() + '</div>';
+                html += '</body></html>';
+
+                showToast('PDF готов', 'Выберите "Сохранить как PDF" в окне печати', 'success');
+
+                var iframe = document.createElement('iframe');
+                iframe.style.position = 'absolute';
+                iframe.style.width = '0';
+                iframe.style.height = '0';
+                iframe.style.border = 'none';
+                document.body.appendChild(iframe);
+
+                var doc = iframe.contentWindow.document;
+                doc.open();
+                doc.write(html);
+                doc.close();
+
+                iframe.onload = function() {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                    setTimeout(function() { document.body.removeChild(iframe); }, 1000);
+                };
+
+                setTimeout(function() {
+                    var toasts = document.querySelectorAll('.toast');
+                    toasts.forEach(function(t) {
+                        if (t.textContent.includes('PDF готов')) {
+                            t.classList.add('removing');
+                            setTimeout(function() { if (t.parentElement) t.remove(); }, 300);
+                        }
+                    });
+                }, 1500);
+
+            } catch (err) {
+                showToast('Ошибка', err.message, 'error');
+            }
+        }
+
+        function openAddExpense() {
+            document.getElementById('addExpenseModal').classList.add('active');
+            var now = new Date();
+            document.getElementById('expDate').value = now.toISOString().split('T')[0];
+            document.getElementById('expTime').value = now.toTimeString().slice(0, 5);
+        }
+        function closeAddExpense() {
+            document.getElementById('addExpenseModal').classList.remove('active');
+            document.getElementById('addExpenseForm').reset();
+        }
+
+        document.getElementById('addExpenseForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            var amount = parseFloat(document.getElementById('expAmount').value);
+            var expense = {
+                amount: -Math.abs(amount),
+                categoryId: parseInt(document.getElementById('expCategory').value),
+                description: document.getElementById('expDescription').value,
+                date: document.getElementById('expDate').value + 'T' + document.getElementById('expTime').value + ':00',
+                payMethod: 'Карта Nagawa',
+                status: 'Выполнено'
+            };
+            try {
+                var res = await fetch('http://localhost:5024/api/Expenses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify(expense)
+                });
+                if (!res.ok) {
+                    var data = await res.json();
+                    showToast('Ошибка', data.error || 'Не удалось добавить', 'error');
+                    return;
+                }
+                closeAddExpense();
+                showToast('Операция добавлена', 'Операция успешно сохранена', 'success');
+                playSound('soundSuccess', volSuccess);
+                loadAnalytics();
+            } catch (err) {
+                showToast('Ошибка', err.message, 'error');
             }
         });
-    }, { threshold: 0.3 });
-    counters.forEach(counter => observer.observe(counter));
-});
-</script>
 
-<script>
-(function() {
-    document.querySelectorAll('.chip').forEach(chip => {
-        chip.addEventListener('click', () => {
-            document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-            chip.classList.add('active');
-        });
-    });
-})();
-</script>
-
-<script>
-(function() {
-    const lang = localStorage.getItem('lang') || 'ru';
-    document.querySelectorAll('.lang-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.lang === lang);
-    });
-    applyLang(lang);
-    
-    document.querySelectorAll('.lang-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const newLang = btn.dataset.lang;
-            localStorage.setItem('lang', newLang);
-            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            applyLang(newLang);
-        });
-    });
-    
-    function applyLang(lang) {
-        document.querySelectorAll('[data-ru][data-tt]').forEach(el => {
-            el.textContent = el.getAttribute('data-' + lang);
-        });
-    }
-})();
-</script>
-
-<script>
-(function() {
-    const theme = localStorage.getItem('theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-    document.querySelectorAll('.theme-chip').forEach(chip => {
-        chip.classList.toggle('active', chip.dataset.theme === theme);
-    });
-    document.querySelectorAll('.theme-chip').forEach(chip => {
-        chip.addEventListener('click', () => {
-            const newTheme = chip.dataset.theme;
-            document.documentElement.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
-            document.querySelectorAll('.theme-chip').forEach(c => c.classList.remove('active'));
-            chip.classList.add('active');
-            updateSubCenter(newTheme);
-        });
-    });
-    
-    function updateSubCenter(theme) {
-        const sub = document.getElementById('subCenter');
-        if (!sub) return;
-        if (theme === 'dynasty') {
-            sub.style.display = 'none';
-        } else {
-            sub.style.display = 'block';
-            const currentLang = localStorage.getItem('lang') || 'ru';
-            sub.textContent = sub.getAttribute('data-' + currentLang) || 'все траты в одном месте';
+        function openDetails(e) {
+            var d = new Date(e.date);
+            var catName = getCategoryName(e);
+            var logo = categoryLogos[catName] || getLogo(e.description, catName);
+            document.getElementById('d-title').textContent = e.description || 'Операция';
+            document.getElementById('d-content').innerHTML = '<div style="text-align:center; margin-bottom: 28px;">' +
+                '<img src="/images/' + logo + '" style="width:80px; height:80px; border-radius:50%; object-fit:cover; margin-bottom:16px; animation: bounceIn 0.6s ease-out;" onerror="this.style.display=\'none\'" />' +
+                '<div style="font-family: Unbounded, sans-serif; font-size: 2.2rem; font-weight: 700; color: var(--red); animation: countUp 0.6s ease-out;">' +
+                '-' + Math.abs(e.amount).toFixed(2) + ' ₽</div>' +
+                '<div style="color: var(--muted); font-size: 0.85rem; margin-top: 6px;">' +
+                d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + d.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}) +
+                '</div></div>' +
+                '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+                '<div style="display: flex; justify-content: space-between; padding: 14px 18px; background: var(--card); backdrop-filter: var(--blur); border-radius: 12px; border: 1px solid var(--border);">' +
+                '<span style="color: var(--muted); font-size: 0.85rem;">Категория</span>' +
+                '<strong style="font-size: 0.85rem; color: var(--text);">' + catName + '</strong></div>' +
+                '<div style="display: flex; justify-content: space-between; padding: 14px 18px; background: var(--card); backdrop-filter: var(--blur); border-radius: 12px; border: 1px solid var(--border);">' +
+                '<span style="color: var(--muted); font-size: 0.85rem;">Способ оплаты</span>' +
+                '<strong style="font-size: 0.85rem; color: var(--text);">' + (e.payMethod || 'Карта Nagawa') + '</strong></div>' +
+                '<div style="display: flex; justify-content: space-between; padding: 14px 18px; background: var(--card); backdrop-filter: var(--blur); border-radius: 12px; border: 1px solid var(--border);">' +
+                '<span style="color: var(--muted); font-size: 0.85rem;">Статус</span>' +
+                '<strong style="font-size: 0.85rem; color: var(--green);">' + (e.status || 'Выполнено') + '</strong></div>' +
+                '</div>';
+            document.getElementById('detailsModal').classList.add('active');
         }
-    }
-    updateSubCenter(theme);
-    
-    const dynastyBtn = document.getElementById('dynastyBtn');
-    const dynastyOverlay = document.getElementById('dynasty-overlay');
-    if (dynastyBtn && dynastyOverlay) {
-        dynastyBtn.addEventListener('click', () => dynastyOverlay.classList.add('open'));
-    }
-    window.closeDynasty = function() {
-        if (dynastyOverlay) dynastyOverlay.classList.remove('open');
-    };
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { window.closeDynasty(); closeDetails(); } });
-})();
-</script>
+        function closeDetails() { document.getElementById('detailsModal').classList.remove('active'); }
+
+        document.addEventListener('keydown', function(e) { if (e.key === 'Escape') { closeAddExpense(); closeDetails(); } });
+
+        var savedTheme = localStorage.getItem('theme') || 'dark';
+        setTheme(savedTheme);
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var reveals = document.querySelectorAll('.scroll-reveal');
+            var observer = new IntersectionObserver(function(entries) {
+                entries.forEach(function(entry) {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('visible');
+                        observer.unobserve(entry.target); 
+                    }
+                });
+            }, { threshold: 0.15 });
+            
+            reveals.forEach(function(el) {
+                observer.observe(el);
+            });
+        });
+
+        loadAnalytics();
+    </script>
+</body>
+</html>
