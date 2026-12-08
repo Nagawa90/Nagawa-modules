@@ -231,7 +231,7 @@ body::after {
     background: rgba(168, 212, 255, 0.12);
     border-color: var(--frost);
     color: var(--frost);
-    box-shadow: 0 0 12px rgba(168, 212, 255, 0.15);
+    filter: drop-shadow(0 0 8px rgba(168, 212, 255, 0.4));
 }
 
 .go {
@@ -957,6 +957,7 @@ body::after {
     background: var(--frost);
     border-color: var(--frost);
     color: #fff;
+    filter: drop-shadow(0 0 8px rgba(0, 113, 227, 0.4));
 }
 
 [data-theme="light"] .go {
@@ -1177,7 +1178,7 @@ body::after {
     background: rgba(255, 0, 110, 0.2);
     border-color: #ff006e;
     color: #ff006e;
-    box-shadow: 0 0 15px rgba(255, 0, 110, 0.3);
+    filter: drop-shadow(0 0 8px rgba(255, 0, 110, 0.5));
 }
 
 [data-theme="2021"] .go {
@@ -1342,8 +1343,8 @@ body::after {
     background: #ff0000;
     border-color: #ff0000;
     color: #000;
-    box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
     font-weight: 700;
+    filter: drop-shadow(0 0 10px rgba(255, 0, 0, 0.7));
 }
 
 [data-theme="dynasty"] .go {
